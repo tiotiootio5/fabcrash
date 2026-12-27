@@ -8,12 +8,13 @@ Universal Minecraft Fabric modpack crash diagnosis, mod conflict auditing, and m
 
 ## Features
 
-- **Crash & log diagnosis** (`skills/fabcrash/SKILL.md` + `scripts/parse_log.py`) — classifies Fabric dependency errors, API/version mismatches, Mixin failures, native `hs_err_pid*.log` GPU/driver crashes, and silent exits.
-- **Mod & conflict auditing** (`scripts/audit_mods.py`) — detects duplicate mod IDs, declared `breaks`/`conflicts`, optional missing `intermediary` bytecode symbols, and basic suspicious class names.
-- **`.mrpack` validation** (`scripts/check_mrpack.py`) — checks `modrinth.index.json` JSON validity plus `fileSize`, `hashes.sha1`, and `hashes.sha512` on every `files[]` entry.
+- **Crash & log diagnosis** (`skills/fabcrash/SKILL.md` + `scripts/parse_log.py`) — stream-parses `latest.log`, `launcher_log.txt`, crash reports, and `hs_err_pid*.log` with exact line numbers, deduplication, exception chains, and separated evidence vs probable cause.
+- **Mod & conflict auditing** (`scripts/audit_mods.py`) — checks duplicate mod IDs, `provides`, nested `META-INF/jars/` dependencies, Fabric version constraints (`depends`, `breaks`, `conflicts`), optional `--mc-version` compatibility, optional `--intermediary` heuristic, and lightweight class-name indicators (read-only; never executes JARs).
+- **Config auditing** (`scripts/audit_configs.py`) — read-only validation for `.json`, `.toml` (stdlib `tomllib` on Python 3.11+), UTF-8/BOM warnings, and empty/corrupted files. Unsupported formats (`.json5`, `.cfg`, `.yaml`, etc.) are reported as unsupported rather than invalid.
+- **`.mrpack` validation** (`scripts/check_mrpack.py`) — validates MRPACK v1 structure (`formatVersion`, `game`, safe relative paths, zip CRC integrity, duplicate paths, `fileSize`, `hashes.sha1`, `hashes.sha512`, URLs, and optional `env`).
 - **Safe update workflow** — prefers stable `release` builds over `beta`/`alpha`, with stepwise rollback (`de-conflict config → downgrade 1 step → replace/remove`).
-- **Crash ledger template** (`skills/fabcrash/references/crash-ledger-template.md`) — reusable `crashes.md` table for tracking resolved crashes by MC version and mod version.
-- **Built-in research skill** (`skills/search-fabric/SKILL.md`) — gathers upstream context from GitHub Issues, Modrinth, CurseForge, and changelogs using the host agent's native search tools (no API keys or external packages).
+- **Crash ledger template** (`skills/fabcrash/references/crash-ledger-template.md`) — reusable `crashes.md` table (updates `crashes.md` on disk in local coding agents; stays in chat memory in chat-only environments like Claude.ai).
+- **Built-in research skill** (`skills/search-fabric/SKILL.md`) — prioritizes official GitHub repos, Modrinth, and CurseForge using the host agent's native search tools; distinguishes confirmed fixes from speculation and asks permission before modifying files.
 - **Normal, readable configs** — zero minifying, zero forced formatting quirks.
 
 ## Quick Usage (Scripts)
@@ -21,14 +22,23 @@ Universal Minecraft Fabric modpack crash diagnosis, mod conflict auditing, and m
 All scripts require **Python 3 stdlib only** (no `pip install`, no network calls):
 
 ```bash
-# Extract actionable errors & tail lines from a log or crash report
+# Stream-parse a log or crash report
 python3 skills/fabcrash/scripts/parse_log.py path/to/latest.log
 
-# Audit a Fabric mods/ folder (add --intermediary <jar> for cross-version checks)
-python3 skills/fabcrash/scripts/audit_mods.py path/to/mods
+# Audit a Fabric mods/ folder (optional --mc-version and --intermediary)
+python3 skills/fabcrash/scripts/audit_mods.py path/to/mods --mc-version 1.21.1
+
+# Validate JSON/TOML configs (read-only; never modifies or minifies)
+python3 skills/fabcrash/scripts/audit_configs.py path/to/config
 
 # Validate a Modrinth .mrpack archive or modrinth.index.json
 python3 skills/fabcrash/scripts/check_mrpack.py path/to/pack.mrpack
+```
+
+## Running Tests
+
+```bash
+python3 -m unittest discover -s tests -v
 ```
 
 ## Structure
@@ -38,18 +48,22 @@ fabcrash/
 ├── plugin.json                     # Antigravity manifest
 ├── .claude-plugin/                 # Claude Code plugin & marketplace manifests
 ├── .codex-plugin/                  # Codex plugin manifest
-├── .github/ISSUE_TEMPLATE/         # Bug report & feature request forms
+├── .github/
+│   ├── ISSUE_TEMPLATE/             # Bug report & feature request forms
+│   └── workflows/ci.yml            # Python 3.11-3.13 syntax, manifest & test CI
 ├── rules/AGENTS.md                 # On-demand trigger rule (alwaysApply: false)
-└── skills/
-    ├── fabcrash/
-    │   ├── SKILL.md
-    │   ├── references/crash-ledger-template.md
-    │   └── scripts/
-    │       ├── audit_mods.py
-    │       ├── check_mrpack.py
-    │       └── parse_log.py
-    └── search-fabric/
-        └── SKILL.md
+├── skills/
+│   ├── fabcrash/
+│   │   ├── SKILL.md
+│   │   ├── references/crash-ledger-template.md
+│   │   └── scripts/
+│   │       ├── audit_configs.py
+│   │       ├── audit_mods.py
+│   │       ├── check_mrpack.py
+│   │       └── parse_log.py
+│   └── search-fabric/
+│       └── SKILL.md
+└── tests/                          # unittest suite (stdlib only)
 ```
 
 ## Installation

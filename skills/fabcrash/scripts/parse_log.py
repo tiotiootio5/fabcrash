@@ -1,50 +1,277 @@
 #!/usr/bin/env python3
-"""Extract the actionable core from Minecraft Fabric logs and crash reports."""
+"""Stream-parse Minecraft Fabric logs, launcher logs, crash reports, and hs_err_pid files.
+
+Preserves exact line numbers, groups exception chains with context, deduplicates
+repeated messages, handles huge/truncated/non-UTF-8 logs safely, and separates
+confirmed evidence from probable cause.
+"""
+
+from __future__ import annotations
 
 import argparse
 import re
 import sys
+from collections import Counter, deque
 from pathlib import Path
+from typing import Iterable
 
-ACTIONABLE_RE = re.compile(
-    r"(\bERROR\b|\bFATAL\b|Caused by:|MixinApplyError|InvalidInjectionException|"
-    r"NoClassDefFoundError|NoSuchMethodError|NoSuchFieldError|"
-    r"Incompatible mods found|ModResolutionException|"
-    r"EXCEPTION_ACCESS_VIOLATION|SIGSEGV|Problematic frame:|OutOfMemoryError)"
-)
+CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "DEPENDENCY_ERROR",
+        re.compile(
+            r"(Incompatible mods found!?|ModResolutionException|"
+            r"Missing or unsupported mandatory dependencies|is incompatible with|"
+            r"requires version|Could not find required mod)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "MIXIN_FAILURE",
+        re.compile(
+            r"(MixinApplyError|InvalidInjectionException|MixinTransformerError|"
+            r"Critical injection failure|@Mixin target .* was not found|InjectionError)"
+        ),
+    ),
+    (
+        "API_MISMATCH",
+        re.compile(
+            r"(NoClassDefFoundError|NoSuchMethodError|NoSuchFieldError|"
+            r"IncompatibleClassChangeError|AbstractMethodError|LinkageError)"
+        ),
+    ),
+    (
+        "NATIVE_JVM_CRASH",
+        re.compile(
+            r"(EXCEPTION_ACCESS_VIOLATION|SIGSEGV|SIGABRT|Problematic frame:|"
+            r"A fatal error has been detected by the Java Runtime Environment|"
+            r"nvoglv64|atio6axx|igxelpicd64|libGL|libvulkan|libglfw|libopenal)"
+        ),
+    ),
+    (
+        "OUT_OF_MEMORY",
+        re.compile(
+            r"(java\.lang\.OutOfMemoryError|Out of memory|Killed process|"
+            r"Could not reserve enough space|GC overhead limit exceeded)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "ERROR_LINE",
+        re.compile(r"(\bERROR\b|\bFATAL\b|Caused by:|Exception in thread)"),
+    ),
+]
+
+SHUTDOWN_MARKERS = ("Stopping!", "Client shutdown", "Saved screenshot", "Sound engine stopped")
+TIMESTAMP_PREFIX_RE = re.compile(r"^\[\d{2}:\d{2}:\d{2}\]\s*")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Extract ERROR/FATAL, Caused by, Mixin/API errors, and tail lines from a log file."
+def normalize_for_dedup(line: str) -> str:
+    return TIMESTAMP_PREFIX_RE.sub("", line.strip())
+
+
+def classify_line(line: str) -> str | None:
+    for category, pattern in CATEGORY_PATTERNS:
+        if pattern.search(line):
+            return category
+    return None
+
+
+def parse_log_file(
+    log_path: Path,
+    tail: int = 20,
+    max_hits: int = 50,
+    context_lines: int = 1,
+) -> dict:
+    """Stream a log file and return structured diagnostic findings."""
+    tail_buf: deque[tuple[int, str]] = deque(maxlen=max(tail, 0))
+    prev_buf: deque[tuple[int, str]] = deque(maxlen=max(context_lines, 0))
+
+    category_counts: Counter[str] = Counter()
+    dedup_counts: Counter[str] = Counter()
+    selected: list[tuple[int, str, str]] = []  # (lineno, category_or_ctx, line)
+    included_lines: set[int] = set()
+    chain_remaining = 0
+    post_context_remaining = 0
+    total_lines = 0
+    omitted_hits = 0
+
+    with log_path.open("r", encoding="utf-8", errors="replace") as fh:
+        for lineno, raw_line in enumerate(fh, start=1):
+            total_lines = lineno
+            line = raw_line.rstrip("\r\n")
+            if tail > 0:
+                tail_buf.append((lineno, line))
+
+            cat = classify_line(line)
+            if cat is not None:
+                category_counts[cat] += 1
+                norm = normalize_for_dedup(line)
+                dedup_counts[norm] += 1
+
+                if dedup_counts[norm] == 1:
+                    if len(selected) < max_hits:
+                        # Emit preceding context lines once.
+                        for plno, pline in prev_buf:
+                            if plno not in included_lines and len(selected) < max_hits:
+                                selected.append((plno, "CTX", pline))
+                                included_lines.add(plno)
+                        if lineno not in included_lines:
+                            selected.append((lineno, cat, line))
+                            included_lines.add(lineno)
+                        if "Caused by:" in line or cat in ("MIXIN_FAILURE", "API_MISMATCH"):
+                            chain_remaining = 3
+                        post_context_remaining = context_lines
+                    else:
+                        omitted_hits += 1
+            elif chain_remaining > 0 and line.strip():
+                if lineno not in included_lines and len(selected) < max_hits:
+                    selected.append((lineno, "CHAIN", line))
+                    included_lines.add(lineno)
+                chain_remaining -= 1
+            elif post_context_remaining > 0:
+                if lineno not in included_lines and len(selected) < max_hits:
+                    selected.append((lineno, "CTX", line))
+                    included_lines.add(lineno)
+                post_context_remaining -= 1
+
+            if context_lines > 0:
+                prev_buf.append((lineno, line))
+
+    is_hs_err = log_path.name.startswith("hs_err_pid")
+    if is_hs_err and "NATIVE_JVM_CRASH" not in category_counts:
+        category_counts["NATIVE_JVM_CRASH"] = 1
+
+    last_line = tail_buf[-1][1] if tail_buf else ""
+    saw_normal_shutdown = any(m in line for _, line in tail_buf for m in SHUTDOWN_MARKERS)
+    strong_categories = {
+        c for c in category_counts if c != "ERROR_LINE"
+    }
+    possible_silent_exit = (
+        log_path.name in ("latest.log", "launcher_log.txt")
+        and total_lines > 0
+        and not strong_categories
+        and not saw_normal_shutdown
+        and "Crash report" not in last_line
     )
-    parser.add_argument("log_file", type=Path, help="Path to latest.log, launcher_log.txt, or crash report")
+
+    return {
+        "name": log_path.name,
+        "total_lines": total_lines,
+        "category_counts": dict(category_counts),
+        "dedup_counts": dedup_counts,
+        "selected": selected,
+        "omitted_hits": omitted_hits,
+        "tail": list(tail_buf),
+        "is_hs_err": is_hs_err,
+        "possible_silent_exit": possible_silent_exit,
+    }
+
+
+def build_assessment(result: dict) -> dict[str, list[str]]:
+    """Separate confirmed evidence, probable cause, contributing factors, and unknowns."""
+    counts: dict[str, int] = result["category_counts"]
+    confirmed: list[str] = []
+    probable: list[str] = []
+    contributing: list[str] = []
+    unknown: list[str] = []
+
+    if result["is_hs_err"]:
+        confirmed.append("File is a JVM native crash dump (hs_err_pid).")
+        probable.append("Native library, GPU driver, or JVM-level fault (often hardware/driver-specific).")
+    if "DEPENDENCY_ERROR" in counts:
+        confirmed.append(f"Fabric dependency/compatibility error lines detected ({counts['DEPENDENCY_ERROR']}).")
+        probable.append("Missing required mod, incompatible version range, or declared breaks/conflicts.")
+    if "MIXIN_FAILURE" in counts:
+        confirmed.append(f"Mixin injection/application failure lines detected ({counts['MIXIN_FAILURE']}).")
+        probable.append("Mod bytecode target mismatch (MC/mod version mismatch) or overlapping mixins.")
+    if "API_MISMATCH" in counts:
+        confirmed.append(f"JVM linkage/API mismatch errors detected ({counts['API_MISMATCH']}).")
+        probable.append("Installed mod built against a different Minecraft, Fabric API, or library version.")
+    if "NATIVE_JVM_CRASH" in counts and not result["is_hs_err"]:
+        confirmed.append(f"Native/JVM crash signatures detected ({counts['NATIVE_JVM_CRASH']}).")
+        probable.append("GPU driver, native library (OpenGL/Vulkan/GLFW/OpenAL), or JVM crash.")
+    if "OUT_OF_MEMORY" in counts:
+        confirmed.append(f"Out-of-memory signatures detected ({counts['OUT_OF_MEMORY']}).")
+        probable.append("Insufficient heap/native memory allocation or memory leak.")
+
+    if "ERROR_LINE" in counts:
+        if probable:
+            contributing.append(f"Additional ERROR/FATAL/Caused-by lines present ({counts['ERROR_LINE']}); check chain order.")
+        else:
+            confirmed.append(f"ERROR/FATAL/exception lines present ({counts['ERROR_LINE']}).")
+            unknown.append("No high-confidence Fabric failure signature matched; inspect selected lines and tail manually.")
+
+    if result["possible_silent_exit"]:
+        contributing.append("Log ended without a normal shutdown marker (possible silent exit, truncated log, OOM kill, or native crash).")
+
+    if not confirmed and not probable and not contributing:
+        unknown.append("No actionable crash signatures found in this file.")
+
+    unknown.append("Do not automatically blame the last mod mentioned in a log without matching stack/mixin evidence.")
+    return {
+        "confirmed": confirmed,
+        "probable": probable,
+        "contributing": contributing,
+        "unknown": unknown,
+    }
+
+
+def main(argv: Iterable[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Extract actionable lines, exception chains, and tail context from "
+            "latest.log, launcher_log.txt, crash reports, or hs_err_pid logs."
+        )
+    )
+    parser.add_argument("log_file", type=Path, help="Path to log file or crash report")
     parser.add_argument("--tail", type=int, default=20, help="Number of tail lines to include (default: 20)")
-    parser.add_argument("--max-hits", type=int, default=50, help="Maximum matching lines to print (default: 50)")
-    args = parser.parse_args()
+    parser.add_argument("--max-hits", type=int, default=50, help="Maximum selected lines to print (default: 50)")
+    parser.add_argument("--context", type=int, default=1, help="Context lines around matched errors (default: 1)")
+    args = parser.parse_args(list(argv) if argv is not None else None)
 
     if not args.log_file.is_file():
         print(f"ERROR: log file not found: {args.log_file}", file=sys.stderr)
         return 1
 
-    lines = args.log_file.read_text(encoding="utf-8", errors="replace").splitlines()
-    hits: list[tuple[int, str]] = []
-    for lineno, line in enumerate(lines, start=1):
-        if ACTIONABLE_RE.search(line):
-            hits.append((lineno, line))
+    try:
+        result = parse_log_file(
+            args.log_file,
+            tail=max(args.tail, 0),
+            max_hits=max(args.max_hits, 0),
+            context_lines=max(args.context, 0),
+        )
+    except OSError as exc:
+        print(f"ERROR: failed to read {args.log_file}: {exc}", file=sys.stderr)
+        return 1
 
-    print(f"== {args.log_file.name} ({len(lines)} lines, {len(hits)} actionable match(es)) ==")
-    if hits:
-        print("--- Actionable Lines ---")
-        for lineno, line in hits[: args.max_hits]:
-            print(f"L{lineno}: {line}")
-        if len(hits) > args.max_hits:
-            print(f"... ({len(hits) - args.max_hits} more matching line(s) omitted)")
+    total_matches = sum(result["category_counts"].values())
+    print(f"== {result['name']} ({result['total_lines']} lines, {total_matches} matched line(s)) ==")
 
-    if args.tail > 0 and lines:
-        start = max(1, len(lines) - args.tail + 1)
-        print(f"--- Tail (last {min(args.tail, len(lines))} lines) ---")
-        for lineno, line in enumerate(lines[start - 1 :], start=start):
+    assessment = build_assessment(result)
+    print("--- Assessment ---")
+    for label, key in (
+        ("Confirmed evidence", "confirmed"),
+        ("Probable cause", "probable"),
+        ("Possible contributing factors", "contributing"),
+        ("Unknown / caution", "unknown"),
+    ):
+        for item in assessment[key]:
+            print(f"  - {label}: {item}")
+
+    if result["selected"]:
+        print("--- Actionable Lines (deduplicated) ---")
+        dedup_counts: Counter[str] = result["dedup_counts"]
+        for lineno, tag, line in result["selected"]:
+            norm = normalize_for_dedup(line)
+            repeats = dedup_counts.get(norm, 1) if tag not in ("CTX", "CHAIN") else 1
+            suffix = f"  [x{repeats}]" if repeats > 1 else ""
+            print(f"L{lineno} [{tag}]: {line}{suffix}")
+        if result["omitted_hits"] > 0:
+            print(f"... ({result['omitted_hits']} additional matching line(s) omitted; increase --max-hits to view)")
+
+    if result["tail"]:
+        print(f"--- Tail (last {len(result['tail'])} lines) ---")
+        for lineno, line in result["tail"]:
             print(f"L{lineno}: {line}")
 
     return 0

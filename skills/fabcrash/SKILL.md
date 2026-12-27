@@ -19,13 +19,13 @@ Run `scripts/parse_log.py <log_file>` first to extract actionable lines from `la
 
 ## 2. Audit Mods & Conflicts
 
-Run `scripts/audit_mods.py <mods_dir>` to inspect `mods/`:
+Run `scripts/audit_mods.py <mods_dir> [--mc-version <ver>] [--intermediary <jar>] [--strict]` to inspect `mods/` (read-only; never executes JAR files):
 
 - Duplicate mod IDs across jars
-- Declared `breaks` and `conflicts` in `fabric.mod.json` against installed mods
-- Minecraft version compatibility (`depends.minecraft` when present)
-- Optional cross-version bytecode symbol check using `--intermediary <path-to-jar>`
-- Basic red flags in third-party jars (unexpected server-list injectors, webhook references, or heavily obfuscated class names)
+- Declared `breaks`, `conflicts`, `depends`, `provides`, and nested `META-INF/jars/` dependencies evaluated against Fabric version constraints
+- Minecraft version compatibility (`depends.minecraft` when `--mc-version` is provided: compatible, incompatible, or unknown)
+- Optional cross-version bytecode symbol heuristic using `--intermediary <path-to-jar>` (reported as a warning, not proof of incompatibility)
+- Lightweight class-name indicators (`[INDICATOR:HIGH]` / `[INDICATOR:LOW]`; never treated as confirmed malware)
 
 ## 3. Safe Updates & Downgrades
 
@@ -38,7 +38,8 @@ Run `scripts/audit_mods.py <mods_dir>` to inspect `mods/`:
 ## 4. Normal Pack & Config Hygiene
 
 - Keep JSON, JSON5, and TOML files valid, UTF-8, and human-readable (do **not** minify configs or strip trailing newlines).
-- Run `scripts/check_mrpack.py <pack.mrpack>` to validate `modrinth.index.json` (valid JSON plus required `fileSize`, `hashes.sha1`, and `hashes.sha512` on every `files[]` entry).
+- Run `scripts/audit_configs.py <config_dir>` to validate `.json` and `.toml` (stdlib `tomllib` on Python 3.11+), encoding/BOM, and empty/corrupted files. Unsupported formats (`.json5`, `.cfg`, `.yaml`, etc.) are reported as `[UNSUPPORTED]`, not invalid.
+- Run `scripts/check_mrpack.py <pack.mrpack>` to validate MRPACK v1 structure (`formatVersion`, `game`, safe relative paths, zip CRC integrity, duplicate paths, `fileSize`, `hashes.sha1`, `hashes.sha512`, download URLs, and optional `env`).
 
 ## 5. Crash Ledger (`crashes.md`)
 
@@ -67,6 +68,7 @@ Whenever a crash or conflict is resolved, record an entry using the exact column
 
 All scripts use Python 3 stdlib only (no external packages, no network calls):
 
-- `scripts/audit_mods.py <mods_dir> [--intermediary <jar>]` — duplicate IDs, `breaks`/`conflicts`, MC version check, optional intermediary symbols, and basic suspicious class-name scan.
-- `scripts/check_mrpack.py <pack.mrpack|modrinth.index.json>` — validate `modrinth.index.json` JSON and `files[]` sizes/hashes.
-- `scripts/parse_log.py <log_file> [--tail N]` — extract ERROR/FATAL, `Caused by`, `MixinApplyError`, `NoClassDefFoundError`, `NoSuchMethodError`, and tail lines.
+- `scripts/audit_mods.py <mods_dir> [--mc-version <ver>] [--intermediary <jar>] [--strict]` — duplicate IDs, Fabric version constraints (`depends`/`breaks`/`conflicts`/`provides`), nested JiJ deps, MC version check, optional intermediary heuristic, and lightweight indicators.
+- `scripts/audit_configs.py <path> [...] [--strict] [--quiet-unsupported]` — read-only JSON/TOML/encoding validator with explicit unsupported-format reporting.
+- `scripts/check_mrpack.py <pack.mrpack|modrinth.index.json> [--strict]` — validate MRPACK v1 spec, safe archive paths, CRC integrity, and `files[]` sizes/hashes/URLs.
+- `scripts/parse_log.py <log_file> [--tail N] [--max-hits N] [--context N]` — stream-parse logs with exact line numbers, deduplication, exception chains, and structured assessment.

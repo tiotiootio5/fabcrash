@@ -1,0 +1,55 @@
+"""Validation tests for plugin manifests and referenced repository files."""
+
+from __future__ import annotations
+
+import json
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class TestManifestsAndDocs(unittest.TestCase):
+    def test_json_manifests_valid_and_aligned(self) -> None:
+        ag = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+        claude = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+        codex = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(ag["name"], "fabcrash")
+        self.assertEqual(claude["name"], "fabcrash")
+        self.assertNotIn("skills", claude)  # Claude Code rejects non-standard skills path field.
+        self.assertEqual(market["plugins"][0]["name"], "fabcrash")
+        self.assertEqual(market["plugins"][0]["source"], "./")
+        self.assertEqual(codex["name"], "fabcrash")
+        self.assertEqual(codex["skills"], "./skills")
+
+    def test_referenced_files_exist(self) -> None:
+        expected = [
+            "rules/AGENTS.md",
+            "skills/fabcrash/SKILL.md",
+            "skills/fabcrash/references/crash-ledger-template.md",
+            "skills/fabcrash/scripts/audit_mods.py",
+            "skills/fabcrash/scripts/audit_configs.py",
+            "skills/fabcrash/scripts/check_mrpack.py",
+            "skills/fabcrash/scripts/parse_log.py",
+            "skills/search-fabric/SKILL.md",
+            "README.md",
+            "LICENSE",
+        ]
+        for rel in expected:
+            self.assertTrue((ROOT / rel).is_file(), f"Missing expected file: {rel}")
+
+    def test_skill_frontmatter(self) -> None:
+        for rel, name in (
+            ("skills/fabcrash/SKILL.md", "fabcrash"),
+            ("skills/search-fabric/SKILL.md", "search-fabric"),
+        ):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("---\n"), f"{rel} missing YAML frontmatter start")
+            self.assertIn(f"name: {name}\n", text)
+            self.assertIn("description:", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

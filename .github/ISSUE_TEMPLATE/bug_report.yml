@@ -25,6 +25,7 @@ body:
         - Manifest / Installation (plugin.json, .claude-plugin, .codex-plugin)
         - Rules / Instructions (AGENTS.md, SKILL.md)
         - search-fabric skill
+        - scripts/audit_configs.py
         - scripts/audit_mods.py
         - scripts/check_mrpack.py
         - scripts/parse_log.py

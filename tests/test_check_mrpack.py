@@ -1,0 +1,103 @@
+"""Unit tests for skills/fabcrash/scripts/check_mrpack.py."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "skills" / "fabcrash" / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+import check_mrpack  # noqa: E402
+
+
+def valid_index() -> dict:
+    return {
+        "formatVersion": 1,
+        "game": "minecraft",
+        "versionId": "1.0.0",
+        "name": "Example Pack",
+        "dependencies": {"minecraft": "1.21.1", "fabric-loader": "0.16.10"},
+        "files": [
+            {
+                "path": "mods/example.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": "b" * 128},
+                "env": {"client": "required", "server": "optional"},
+                "downloads": ["https://cdn.modrinth.com/data/abc/versions/1/example.jar"],
+                "fileSize": 12345,
+            }
+        ],
+    }
+
+
+class TestCheckMrpack(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="test_check_mrpack_"))
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_valid_mrpack_archive(self) -> None:
+        pack = self.tmp / "valid.mrpack"
+        with zipfile.ZipFile(pack, "w") as zf:
+            zf.writestr("modrinth.index.json", json.dumps(valid_index()))
+            zf.writestr("overrides/options.txt", "gamma:1.0\n")
+        _, errors, warnings = check_mrpack.validate_archive(pack)
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
+    def test_invalid_hashes_sizes_urls_and_env(self) -> None:
+        idx = valid_index()
+        idx["formatVersion"] = 2
+        idx["game"] = "other"
+        idx["files"][0]["fileSize"] = True
+        idx["files"][0]["hashes"] = {"sha1": "short", "sha512": "bad"}
+        idx["files"][0]["downloads"] = ["ftp://invalid.example/mod.jar"]
+        idx["files"][0]["env"] = {"client": "maybe"}
+        errors, _ = check_mrpack.validate_index(idx)
+        self.assertGreaterEqual(len(errors), 6, errors)
+
+    def test_http_warning(self) -> None:
+        idx = valid_index()
+        idx["files"][0]["downloads"] = ["http://example.com/example.jar"]
+        errors, warnings = check_mrpack.validate_index(idx)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("insecure http://" in w for w in warnings))
+
+    def test_path_traversal_and_duplicate_paths(self) -> None:
+        idx = valid_index()
+        idx["files"].append(dict(idx["files"][0]))  # exact duplicate
+        idx["files"].append(dict(idx["files"][0], path="../evil.jar"))
+        idx["files"].append(dict(idx["files"][0], path="/etc/passwd"))
+        idx["files"].append(dict(idx["files"][0], path="C:/windows/system32/a.jar"))
+        idx["files"].append(dict(idx["files"][0], path="mods\\win.jar"))
+        errors, _ = check_mrpack.validate_index(idx)
+        self.assertGreaterEqual(len(errors), 5, errors)
+
+    def test_archive_zip_slip_rejected(self) -> None:
+        pack = self.tmp / "slip.mrpack"
+        with zipfile.ZipFile(pack, "w") as zf:
+            zf.writestr("modrinth.index.json", json.dumps(valid_index()))
+            zf.writestr("overrides/../../evil.txt", "boom")
+        _, errors, _ = check_mrpack.validate_archive(pack)
+        self.assertTrue(any("unsafe path" in e for e in errors), errors)
+
+    def test_missing_index_and_bad_json(self) -> None:
+        pack = self.tmp / "empty.mrpack"
+        with zipfile.ZipFile(pack, "w") as zf:
+            zf.writestr("notes.txt", "hi")
+        _, errors, _ = check_mrpack.validate_archive(pack)
+        self.assertTrue(any("modrinth.index.json not found" in e for e in errors))
+
+        bad = self.tmp / "bad.json"
+        bad.write_text("{broken", encoding="utf-8")
+        self.assertEqual(check_mrpack.main([str(bad)]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

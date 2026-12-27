@@ -1,6 +1,6 @@
 ---
 name: search-fabric
-description: Research Minecraft Fabric modpack crashes, mod compatibility, GitHub Issues, Modrinth/CurseForge releases, and changelogs using the agent's built-in web search and fetch tools. Part of the fabcrash plugin.
+description: Research Minecraft Fabric modpack crashes, mod compatibility, official GitHub repositories/issues, Modrinth/CurseForge releases, and changelogs using the agent's built-in web search and fetch tools. Part of the fabcrash plugin.
 ---
 
 # search-fabric
@@ -14,32 +14,35 @@ Activate whenever diagnosing a Fabric crash/conflict or checking mod compatibili
 - `NoClassDefFoundError`, `NoSuchMethodError`, `NoSuchFieldError`, or `MixinApplyError`
 - `Incompatible mods found!` / `ModResolutionException`
 - Native `hs_err_pid*.log` GPU/driver crashes
-- Verifying whether a mod supports a target Minecraft version, Fabric Loader version, or another mod
-- Checking changelogs, known regressions, or open/closed GitHub Issues
+- Verifying whether a mod supports an exact Minecraft version, Fabric Loader version, or dependency
+- Checking release channels, changelogs, known regressions, or upstream GitHub Issues/PRs
 
 ## Research Workflow
 
-1. **Extract Exact Identifiers from Logs / Mods:**
+1. **Extract Exact Identifiers First:**
    - Minecraft version and Fabric Loader version
-   - Exact error class + failing method/class/mixin name
-   - Suspected mod ID(s) and jar version(s)
-   - OS / GPU driver / library name (for native crashes)
+   - Exact exception class + failing method/class/mixin target
+   - Suspected mod ID(s) and exact jar version(s)
+   - OS / GPU driver / native library name (for `hs_err_pid` crashes)
 
-2. **Search High-Signal Sources First:**
-   Run targeted queries using the agent's web search tool across:
-   - **GitHub Issues / PRs:** `"<exact error or mixin>" "<mod name>" fabric`
-   - **Modrinth:** `site:modrinth.com "<mod name>" "<mc version>" fabric`
-   - **CurseForge:** `site:curseforge.com "<mod name>" "<mc version>" fabric`
-   - **Fabric / Minecraft Docs & Wiki:** `site:fabricmc.net` or official mod documentation
+2. **Prioritize Official Sources (in order):**
+   - **Official GitHub repository** (Issues, Pull Requests, Releases, Changelogs)
+   - **Official Modrinth project page** (`site:modrinth.com "<mod name>" "<mc version>" fabric`)
+   - **Official CurseForge project page** (`site:curseforge.com "<mod name>" "<mc version>" fabric`)
+   - **Fabric / official mod documentation** (`site:fabricmc.net` or linked official docs)
 
-3. **Verify Safe Sources & Compatibility:**
-   - Confirm the target fix matches the user's **exact MC version** and **Fabric Loader** version.
-   - Only recommend files from official, safe sources (**Modrinth**, **CurseForge**, or official **GitHub Releases**). Avoid random mirror/repost sites.
-   - Prefer the latest stable `release` over `beta`/`alpha` when recommending updates.
-   - For native crashes (`hs_err_pid`), check driver version notes, Vulkan/OpenGL flags, or known upstream bug reports.
-   - Do **not** guess fixes from unrelated MC versions or unverified forum threads.
+3. **Verify Compatibility & Evidence:**
+   - Confirm exact **Minecraft version** and **Fabric Loader** compatibility (never assume a fix for `1.20.1` applies to `1.21.1`).
+   - Check the **release channel**: prefer stable `release` over `beta`/`alpha`; only suggest `beta`/`alpha` if no stable release exists for that MC version.
+   - Read upstream issue status and changelog notes to verify whether a bug is actually fixed and in which exact version.
+   - **Separate confirmed fixes from community speculation:** label unverified workarounds, forum comments, or anecdotal guesses explicitly as *unconfirmed speculation*.
+   - Avoid random repost/mirror sites. Recommend downloads only from official Modrinth, CurseForge, or official GitHub Releases pages.
 
-4. **Plan & Ask Before Changing Files:**
-   - Present a short summary plan: confirmed root cause, candidate safe file/version, exact source URLs, issue numbers, and MC/mod versions checked.
-   - **Ask the user for permission first** before downloading, replacing, removing, or modifying any file.
-   - If no confirmed upstream fix is found, clearly state what was searched and suggest the next isolation step (e.g. binary search / single-version rollback).
+4. **Plan & Ask Permission Before Modifying Files:**
+   - Present a concise summary with:
+     - Confirmed evidence & source URLs (issue/PR numbers, changelog links)
+     - Candidate safe version/file and release channel
+     - Exact MC and Fabric Loader versions verified
+     - Any uncertainty or unconfirmed community suggestions clearly labeled
+   - **Obtain explicit user permission first** before downloading, replacing, removing, or modifying any modpack files.
+   - If no confirmed upstream fix is found, report what was searched and suggest the next safe isolation step (e.g., config de-conflict or single-step rollback).
