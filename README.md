@@ -48,6 +48,19 @@ Pasting a 2,000-line `latest.log` into an AI chat wastes context and often leads
 | `skills/fabcrash/SKILL.md` | Guided triage workflow, safe update order (stable release first, `config → downgrade 1 step → replace/remove`), and `crashes.md` ledger with duplicate checking |
 | `skills/search-fabric/SKILL.md` | Research workflow targeting official GitHub Issues, Modrinth, CurseForge, and Fabric docs before editing any file |
 
+## Slash Command (`/fabcrash`)
+
+After installing the plugin, invoke `/fabcrash` directly inside **Claude Code**, **Antigravity**, or **Codex**:
+
+```text
+/fabcrash latest.log
+/fabcrash mods/ --mc-version 1.21.1
+/fabcrash config/
+/fabcrash pack.mrpack
+```
+
+The command routes to the matching read-only script (`parse_log.py`, `audit_mods.py`, `audit_configs.py`, or `check_mrpack.py`) with `--json` and returns confirmed evidence with exact line numbers.
+
 ## Install
 
 ### Antigravity

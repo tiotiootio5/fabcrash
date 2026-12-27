@@ -27,6 +27,7 @@ class TestManifestsAndDocs(unittest.TestCase):
     def test_referenced_files_exist(self) -> None:
         expected = [
             "rules/AGENTS.md",
+            "commands/fabcrash.md",
             "skills/fabcrash/SKILL.md",
             "skills/fabcrash/references/crash-ledger-template.md",
             "skills/fabcrash/scripts/audit_mods.py",
