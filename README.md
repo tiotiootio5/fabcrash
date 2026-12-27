@@ -1,16 +1,16 @@
-# fabric-modpack-helper
+# fabcrash
 
 General-purpose Minecraft Fabric modpack plugin for **Antigravity**, **Claude Code**, and **Codex**.
 
 ## What It Includes
 
-- **Core workflows** (`skills/fabric-modpack-helper/SKILL.md` + `rules/AGENTS.md`):
+- **Core workflows** (`skills/fabcrash/SKILL.md` + `rules/AGENTS.md`):
   - Diagnose crashes & logs (dependency errors, API mismatches, Mixin failures, native GPU crashes, silent exits)
   - Audit mods & conflicts (`fabric.mod.json` checks, MC version compatibility, optional `intermediary` symbols, basic red flags)
   - Safe updates & downgrades (prefer stable `release`, stepwise rollback)
   - Normal pack & config hygiene (readable configs, `.mrpack` validation)
   - Crash ledger (`crashes.md` template in `references/crash-ledger-template.md`)
-- **Python 3 stdlib scripts** (`skills/fabric-modpack-helper/scripts/`):
+- **Python 3 stdlib scripts** (`skills/fabcrash/scripts/`):
   - `audit_mods.py` — duplicate mod IDs, `breaks`/`conflicts`, optional `--intermediary <jar>`, and basic suspicious class-name scan.
   - `check_mrpack.py` — validates `.mrpack` `modrinth.index.json` (`fileSize`, `hashes.sha1`, `hashes.sha512`).
   - `parse_log.py` — extracts ERROR/FATAL, `Caused by`, `MixinApplyError`, `NoClassDefFoundError`, `NoSuchMethodError`, and tail lines.
@@ -21,29 +21,29 @@ General-purpose Minecraft Fabric modpack plugin for **Antigravity**, **Claude Co
 ### Antigravity
 
 ```bash
-mkdir -p ~/.gemini/config/plugins/fabric-modpack-helper
-cp -R plugin.json rules skills ~/.gemini/config/plugins/fabric-modpack-helper/
+mkdir -p ~/.gemini/config/plugins/fabcrash
+cp -R plugin.json rules skills ~/.gemini/config/plugins/fabcrash/
 ```
 
 ### Claude Code
 
 ```bash
 mkdir -p ~/.claude/skills
-cp -R skills/fabric-modpack-helper ~/.claude/skills/fabric-modpack-helper
+cp -R skills/fabcrash ~/.claude/skills/fabcrash
 ```
 
 Or install as a plugin via the bundled marketplace manifest:
 
 ```text
-/plugin marketplace add tiotiootio5/plugin
-/plugin install fabric-modpack-helper@fabric-modpack-helper-marketplace
+/plugin marketplace add tiotiootio5/fabcrash
+/plugin install fabcrash@fabcrash-marketplace
 ```
 
 ### Codex
 
 ```bash
 mkdir -p ~/.codex/skills
-cp -R skills/fabric-modpack-helper ~/.codex/skills/fabric-modpack-helper
+cp -R skills/fabcrash ~/.codex/skills/fabcrash
 ```
 
 ## License

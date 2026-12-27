@@ -1,5 +1,5 @@
 {
-  "name": "fabric-modpack-helper",
+  "name": "fabcrash",
   "version": "1.0.0",
   "description": "Diagnose Minecraft Fabric modpack crashes, audit mod conflicts and intermediary compatibility, validate configs and .mrpack archives, and track optional crash history.",
   "author": {

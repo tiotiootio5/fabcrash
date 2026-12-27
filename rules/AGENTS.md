@@ -2,9 +2,9 @@
 alwaysApply: false
 ---
 
-# Fabric Modpack Helper Rule
+# fabcrash Rule
 
-Activate and follow `skills/fabric-modpack-helper/SKILL.md` whenever working on Minecraft Fabric modpacks, including:
+Activate and follow `skills/fabcrash/SKILL.md` whenever working on Minecraft Fabric modpacks, including:
 
 - `mods/`, `config/`, `options.txt`
 - `latest.log`, `launcher_log.txt`, `crash-reports/`, `hs_err_pid*.log`

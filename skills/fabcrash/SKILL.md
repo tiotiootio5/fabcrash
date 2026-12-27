@@ -1,9 +1,9 @@
 ---
-name: fabric-modpack-helper
+name: fabcrash
 description: General-purpose Minecraft Fabric modpack workflow for diagnosing crashes and logs, auditing mod conflicts and red flags, planning safe updates/downgrades, checking .mrpack/config hygiene, and logging resolved crashes.
 ---
 
-# Fabric Modpack Helper
+# fabcrash
 
 Clean, general-purpose workflow for creating, updating, and troubleshooting **Minecraft Fabric** modpacks.
 

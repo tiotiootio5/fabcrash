@@ -1,11 +1,11 @@
 ---
 name: search-fabric
-description: Research Minecraft Fabric modpack crashes, mod compatibility, GitHub Issues, Modrinth/CurseForge releases, and changelogs using the agent's built-in web search and fetch tools. Part of the fabric-modpack-helper plugin.
+description: Research Minecraft Fabric modpack crashes, mod compatibility, GitHub Issues, Modrinth/CurseForge releases, and changelogs using the agent's built-in web search and fetch tools. Part of the fabcrash plugin.
 ---
 
 # search-fabric
 
-Built-in research workflow for **fabric-modpack-helper**. Uses the host agent's native web search, fetch, or browser tools — no API keys, external packages, or extra setup required.
+Built-in research workflow for **fabcrash**. Uses the host agent's native web search, fetch, or browser tools — no API keys, external packages, or extra setup required.
 
 ## When to Use
 
