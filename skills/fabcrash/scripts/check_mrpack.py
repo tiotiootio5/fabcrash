@@ -25,6 +25,10 @@ TRUSTED_DOWNLOAD_HOSTS = {
     "raw.githubusercontent.com",
     "gitlab.com",
 }
+MAX_ARCHIVE_ENTRIES = 10_000
+MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+MAX_ARCHIVE_ENTRY_BYTES = 128 * 1024 * 1024
+MAX_INDEX_BYTES = 16 * 1024 * 1024
 
 
 def is_safe_relative_path(raw_path: str) -> str | None:
@@ -180,7 +184,30 @@ def validate_archive(target: Path) -> tuple[object | None, list[str], list[str]]
 
     with zipfile.ZipFile(target, "r") as zf:
         # Check member paths for zip-slip / unsafe archive paths.
-        names = zf.namelist()
+        infos = zf.infolist()
+        names = [info.filename for info in infos]
+        if len(infos) > MAX_ARCHIVE_ENTRIES:
+            errors.append(
+                f"archive has too many entries ({len(infos)} > {MAX_ARCHIVE_ENTRIES})"
+            )
+        total_uncompressed = sum(max(0, info.file_size) for info in infos)
+        if total_uncompressed > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
+            errors.append(
+                f"archive uncompressed size is too large "
+                f"({total_uncompressed} bytes > {MAX_ARCHIVE_UNCOMPRESSED_BYTES})"
+            )
+        oversize = [
+            info.filename
+            for info in infos
+            if info.file_size > MAX_ARCHIVE_ENTRY_BYTES
+        ]
+        if oversize:
+            errors.append(
+                f"archive member exceeds size limit: {oversize[0]!r} "
+                f"(> {MAX_ARCHIVE_ENTRY_BYTES} bytes)"
+            )
+        if len(set(names)) != len(names):
+            errors.append("archive contains duplicate member names")
         for member in names:
             check_name = member.rstrip("/")
             if not check_name:
@@ -189,7 +216,13 @@ def validate_archive(target: Path) -> tuple[object | None, list[str], list[str]]
             if path_err:
                 errors.append(f"archive member {member!r}: unsafe path ({path_err})")
 
-        corrupt = zf.testzip()
+        corrupt = None
+        if (
+            len(infos) <= MAX_ARCHIVE_ENTRIES
+            and total_uncompressed <= MAX_ARCHIVE_UNCOMPRESSED_BYTES
+            and not oversize
+        ):
+            corrupt = zf.testzip()
         if corrupt is not None:
             errors.append(f"archive CRC integrity check failed on member '{corrupt}'")
 
@@ -197,7 +230,14 @@ def validate_archive(target: Path) -> tuple[object | None, list[str], list[str]]
             errors.append("modrinth.index.json not found in archive")
             return None, errors, warnings
 
-        index = json.loads(zf.read("modrinth.index.json").decode("utf-8-sig"))
+        index_info = zf.getinfo("modrinth.index.json")
+        if index_info.file_size > MAX_INDEX_BYTES:
+            errors.append(
+                f"modrinth.index.json exceeds size limit "
+                f"(> {MAX_INDEX_BYTES} bytes)"
+            )
+            return None, errors, warnings
+        index = json.loads(zf.read(index_info).decode("utf-8-sig"))
         idx_errors, idx_warnings = validate_index(index)
         errors.extend(idx_errors)
         warnings.extend(idx_warnings)

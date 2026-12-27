@@ -328,6 +328,19 @@ class TestAuditMods(unittest.TestCase):
         )
         self.assertEqual(errors_ok, 0, msgs_ok)
 
+    def test_archive_resource_limits_are_enforced(self) -> None:
+        jar = self.tmp / "too-many.jar"
+        make_jar(
+            jar,
+            {"schemaVersion": 1, "id": "too_many", "version": "1.0.0"},
+            {"extra.txt": b"x"},
+        )
+        from unittest import mock
+        with mock.patch.object(audit_mods, "MAX_JAR_ENTRIES", 1):
+            errors, _, _, messages = audit_mods.audit_mods_dir(self.tmp)
+        self.assertGreaterEqual(errors, 1)
+        self.assertTrue(any("too many entries" in m for m in messages), messages)
+
     def test_encrypted_and_corrupted_zlib_jar_continues(self) -> None:
         # 1. Encrypted jar entry (flag bit 0x1 -> zipfile raises RuntimeError on read)
         enc_path = self.tmp / "encrypted.jar"

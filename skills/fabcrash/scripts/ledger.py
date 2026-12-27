@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
+import threading
 from pathlib import Path
 from typing import Iterable
+from contextlib import contextmanager
 
 HEADER_LINES = [
     "# Crash & Conflict Ledger",
@@ -23,6 +26,38 @@ HEADER_LINES = [
 ]
 
 WS_RE = re.compile(r"\s+")
+_PROCESS_LOCK = threading.Lock()
+
+
+@contextmanager
+def _locked_ledger(ledger_path: Path):
+    """Serialize ledger reads and appends within and across processes."""
+    with _PROCESS_LOCK:
+        with ledger_path.open("a+b") as fh:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            except (OSError, ImportError) as exc:
+                yield fh, f"cannot lock ledger: {exc}"
+                return
+            try:
+                yield fh, None
+            finally:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        fh.seek(0)
+                        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                except (OSError, ImportError):
+                    pass
 
 
 def _configure_stdio() -> None:
@@ -82,33 +117,49 @@ def add_entry(
 
     Returns (added, row_or_reason).
     """
-    existing = ""
-    if ledger_path.is_file():
-        existing = ledger_path.read_text(encoding="utf-8", errors="replace")
+    if ledger_path.is_symlink():
+        return False, f"cannot write ledger: refusing symbolic link target {ledger_path}"
 
-    key = _normalize_key(mc_version, mod, root_cause)
-    if key in parse_existing_keys(existing):
-        return False, "duplicate entry (same MC Version, Mod & Version, and Root Cause)"
+    try:
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        with _locked_ledger(ledger_path) as (fh, lock_error):
+            if lock_error:
+                return False, lock_error
 
-    row = (
-        f"| {_escape_cell(mc_version)} "
-        f"| {_escape_cell(loader)} "
-        f"| {_escape_cell(mod)} "
-        f"| {_escape_cell(scope)} "
-        f"| {_escape_cell(root_cause)} "
-        f"| {_escape_cell(fix)} "
-        f"| {_escape_cell(evidence)} |"
-    )
+            fh.seek(0)
+            raw = fh.read()
+            try:
+                existing = raw.decode("utf-8-sig")
+            except UnicodeDecodeError as exc:
+                return False, f"cannot read ledger as UTF-8: {exc}"
 
-    ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    if not existing.strip():
-        with ledger_path.open("w", encoding="utf-8") as fh:
-            fh.write("\n".join(HEADER_LINES + [row]) + "\n")
-    else:
-        prefix = "\n" if not existing.endswith("\n") else ""
-        with ledger_path.open("a", encoding="utf-8") as fh:
-            fh.write(prefix + row + "\n")
-    return True, row
+            key = _normalize_key(mc_version, mod, root_cause)
+            if key in parse_existing_keys(existing):
+                return False, "duplicate entry (same MC Version, Mod & Version, and Root Cause)"
+
+            row = (
+                f"| {_escape_cell(mc_version)} "
+                f"| {_escape_cell(loader)} "
+                f"| {_escape_cell(mod)} "
+                f"| {_escape_cell(scope)} "
+                f"| {_escape_cell(root_cause)} "
+                f"| {_escape_cell(fix)} "
+                f"| {_escape_cell(evidence)} |"
+            )
+
+            fh.seek(0, os.SEEK_END)
+            if not existing.strip():
+                payload = "\n".join(HEADER_LINES + [row]) + "\n"
+            else:
+                prefix = "\n" if not existing.endswith("\n") else ""
+                payload = prefix + row + "\n"
+
+            fh.write(payload.encode("utf-8"))
+            fh.flush()
+            os.fsync(fh.fileno())
+            return True, row
+    except (OSError, ValueError) as exc:
+        return False, f"cannot write ledger: {exc}"
 
 
 def main(argv: Iterable[str] | None = None) -> int:
@@ -143,6 +194,8 @@ def main(argv: Iterable[str] | None = None) -> int:
     else:
         status = "ADDED" if added else "SKIPPED"
         print(f"[{status}] {args.ledger}: {detail}")
+    if not added and detail.startswith("cannot "):
+        return 1
     return 0
 
 

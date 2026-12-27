@@ -87,6 +87,16 @@ class TestCheckMrpack(unittest.TestCase):
         _, errors, _ = check_mrpack.validate_archive(pack)
         self.assertTrue(any("unsafe path" in e for e in errors), errors)
 
+    def test_archive_entry_limits_are_enforced(self) -> None:
+        pack = self.tmp / "too-many.mrpack"
+        with zipfile.ZipFile(pack, "w") as zf:
+            zf.writestr("modrinth.index.json", json.dumps(valid_index()))
+            zf.writestr("overrides/a.txt", "a")
+        from unittest import mock
+        with mock.patch.object(check_mrpack, "MAX_ARCHIVE_ENTRIES", 1):
+            _, errors, _ = check_mrpack.validate_archive(pack)
+        self.assertTrue(any("too many entries" in e for e in errors), errors)
+
     def test_missing_index_and_bad_json(self) -> None:
         pack = self.tmp / "empty.mrpack"
         with zipfile.ZipFile(pack, "w") as zf:
