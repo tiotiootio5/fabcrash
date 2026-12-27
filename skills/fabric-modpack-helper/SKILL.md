@@ -1,70 +1,67 @@
 ---
 name: fabric-modpack-helper
-description: Diagnose Minecraft Fabric modpack crashes, audit mod conflicts and intermediary compatibility, validate configs and .mrpack archives, and maintain an optional versioned crash ledger. Use when working with Fabric mods/, config/, options.txt, latest.log, crash-reports/, hs_err_pid*.log, .mrpack, or Packwiz files.
+description: General-purpose Minecraft Fabric modpack workflow for diagnosing crashes and logs, auditing mod conflicts and red flags, planning safe updates/downgrades, checking .mrpack/config hygiene, and logging resolved crashes.
 ---
 
 # Fabric Modpack Helper
 
-Universal troubleshooting, auditing, and maintenance workflow for Minecraft Fabric modpacks.
+Clean, general-purpose workflow for creating, updating, and troubleshooting **Minecraft Fabric** modpacks.
 
-## 1. Crash & Conflict Diagnosis
+## 1. Diagnose Crashes & Logs
 
-Run `scripts/diagnose.py <log_or_dir>` when logs are available, then classify every failure before proposing a fix:
+Run `scripts/parse_log.py <log_file>` first to extract actionable lines from `latest.log`, `launcher_log.txt`, or `crash-reports/*.txt`, then classify the failure:
 
-1. **Fabric Dependency / Loader Errors:** Missing required mod, incompatible version range, or declared `breaks`/`conflicts` in `fabric.mod.json` (`Incompatible mods found!`, `ModResolutionException`).
-2. **Version / API Mismatch:** `NoClassDefFoundError`, `NoSuchMethodError`, `NoSuchFieldError`, `IncompatibleClassChangeError`, or `AbstractMethodError` — usually caused by a mod built for a different Minecraft, Fabric API, or library version.
-3. **Mixin Apply Failures:** `MixinApplyError`, `InvalidInjectionException`, `MixinTransformerError` — identify the exact mixin class, target class, and owning mod ID; check for two mods injecting into the same target or a cross-version jar mismatch.
-4. **Native / GPU Crashes (`hs_err_pid*.log`):** JVM `SIGSEGV` or `EXCEPTION_ACCESS_VIOLATION` inside native libraries (`libGL`, `libvulkan`, `nvoglv64`, `atio6axx`, `igxelpicd64`, `libglfw`, `libopenal`). Treat as **Hardware-specific** unless reproducible across drivers/GPUs.
-5. **Silent / Truncated Exits:** Process exits with no crash report or truncated `latest.log` — check JVM exit codes, launcher logs, OOM kills, native crashes, or background threads that may mask the real Java exception.
+1. **Fabric Dependency / Loader Errors:** Missing required mod, incompatible version range, or declared `breaks`/`conflicts` (`Incompatible mods found`, `ModResolutionException`).
+2. **API / Version Mismatches:** `NoClassDefFoundError`, `NoSuchMethodError`, `NoSuchFieldError`, `IncompatibleClassChangeError`, or `AbstractMethodError`.
+3. **Mixin Failures:** `MixinApplyError`, `InvalidInjectionException`, `MixinTransformerError` — identify the mixin class, target class, and owning mod ID.
+4. **Native GPU / Driver Crashes (`hs_err_pid*.log`):** JVM `SIGSEGV` or `EXCEPTION_ACCESS_VIOLATION` inside native libraries (`libGL`, `libvulkan`, `nvoglv64`, `atio6axx`, `igxelpicd64`, `libglfw`, `libopenal`).
+5. **Silent Exits:** Process exits with no crash report or truncated logs — check for silent exits masked by threaded input/event-polling mods, native crashes, OOM kills, or launcher exit codes.
 
-After local classification, **follow a Plan → Research → Permission flow** before changing any files:
+## 2. Audit Mods & Conflicts
 
-- **Plan:** Write a short investigation plan listing suspected mod(s), exact error signature, and MC/Fabric Loader versions.
-- **Research (`search-fabric`):** Use `skills/search-fabric/SKILL.md` (web search/fetch) to gather all relevant upstream context — GitHub Issues/PRs, Modrinth/CurseForge pages, changelogs, and known safe versions.
-- **Safe files & user permission:** Only suggest verified, official sources (Modrinth, CurseForge, or official GitHub Releases). **Ask the user for permission first** before downloading, replacing, removing, or editing any mod jar or config file.
+Run `scripts/audit_mods.py <mods_dir>` to inspect `mods/`:
 
-## 2. Optional Crash Ledger
+- Duplicate mod IDs across jars
+- Declared `breaks` and `conflicts` in `fabric.mod.json` against installed mods
+- Minecraft version compatibility (`depends.minecraft` when present)
+- Optional cross-version bytecode symbol check using `--intermediary <path-to-jar>`
+- Basic red flags in third-party jars (unexpected server-list injectors, webhook references, or heavily obfuscated class names)
 
-If `crashes.md` already exists in the project or the user explicitly asks to log resolved issues, record an entry using [references/crash-ledger-template.md](references/crash-ledger-template.md) with:
+## 3. Safe Updates & Downgrades
 
-- `MC Version` (e.g. `1.21.1`)
-- `Fabric Loader` (e.g. `0.16.10`)
-- `Mod & Version` (exact mod ID + jar version)
-- `Scope` (`Universal` vs `Hardware-specific`)
-- `Root Cause` (concise technical cause)
-- `Fix` (exact version change, config edit, or removal)
-- `Evidence` (log filename and line number/range)
+- **Channel priority:** Prefer the latest stable `release` over `beta`/`alpha`. Only use `beta`/`alpha` when no stable release exists for that Minecraft version.
+- **Fix order:**
+  1. De-conflict configuration first
+  2. Downgrade **one version step at a time**
+  3. Replace or remove the offending mod
 
-Do not create `crashes.md` automatically unless requested.
+## 4. Normal Pack & Config Hygiene
 
-## 3. Safe Mod Updates
+- Keep JSON, JSON5, and TOML files valid, UTF-8, and human-readable (do **not** minify configs or strip trailing newlines).
+- Run `scripts/check_mrpack.py <pack.mrpack>` to validate `modrinth.index.json` (valid JSON plus required `fileSize`, `hashes.sha1`, and `hashes.sha512` on every `files[]` entry).
 
-- **Channel priority:** Prefer the latest `release` build over `beta` or `alpha`. Only use `beta`/`alpha` when no stable `release` exists for the target Minecraft version.
-- **Stepwise rollback:** When an updated mod breaks the pack, downgrade **one version step at a time** until the regression clears.
-- **Conflict audit:** Run `scripts/mods.py <mods_dir>` to detect duplicate mod IDs and declared `breaks`/`conflicts` from `fabric.mod.json`.
-- **Cross-version jar verification:** When testing a jar built for an adjacent MC version, run `scripts/mods.py <mods_dir> --intermediary <intermediary.jar>` to verify referenced `intermediary` bytecode symbols (`class_*`, `method_*`, `field_*`) exist in the target MC mappings.
+## 5. Crash Ledger (`crashes.md`)
 
-## 4. Config & Pack Hygiene
+Whenever a crash or conflict is resolved, record an entry in `crashes.md` (using [references/crash-ledger-template.md](references/crash-ledger-template.md)) with:
 
-- **Encoding:** Save text configs, JSON, TOML, and Markdown files as **UTF-8 without BOM**.
-- **Readable formatting by default:** Keep JSON, JSON5, and TOML in normal, readable multi-line formatting. Only use compact/single-line JSON when the **user explicitly requests** it; otherwise follow this plugin default.
-- **TOML:** Keep `.toml` files **multi-line** and syntactically valid.
-- **Config tool:** Run `scripts/config.py check <config_dir>` to validate UTF-8 No-BOM encoding, JSON syntax, and multi-line TOML. Use `scripts/config.py format <path>` for pretty-printed JSON, or `scripts/config.py compact <path>` only when explicitly requested.
-- **Modrinth `.mrpack` validation:** Run `scripts/mrpack.py <pack.mrpack>` to verify every `files[]` entry in `modrinth.index.json` has valid `fileSize`, `hashes.sha1`, and `hashes.sha512`.
-- **Factual `.mrpack` changelogs:** Diff old vs new `modrinth.index.json` `files[]` paths and versions directly; never guess or invent changes.
+- `MC Version`
+- `Fabric Loader`
+- `Mod & Version`
+- `Scope` (`Universal` vs `Hardware`)
+- `Root Cause`
+- `Fix`
+- `Evidence` (log filename and line number)
 
-## 5. Bundled Scripts & References
+## Output Style
+
+- Lead with the answer first.
+- Be concise and factual.
+- Cite exact file names, mod versions, and error lines.
+
+## Bundled Scripts
 
 All scripts use Python 3 stdlib only (no external packages, no network calls):
 
-- `scripts/diagnose.py <path> [...] [--max-hits N]` — classify `latest.log`, `crash-reports/`, and `hs_err_pid*.log`.
-- `scripts/mods.py <mods_dir> [--intermediary <jar>]` — duplicate mod IDs, `breaks`/`conflicts`, and optional intermediary symbol audit.
-- `scripts/config.py check|format|compact <path> [...]` — validate configs (UTF-8 No-BOM, JSON, multi-line TOML), pretty-print JSON, or compact JSON only when explicitly requested.
-- `scripts/mrpack.py <pack.mrpack|modrinth.index.json>` — validate `modrinth.index.json` `files[]` sizes and SHA-1/SHA-512 hashes.
-- `references/crash-ledger-template.md` — optional blank `crashes.md` template table.
-
-## 6. Output Style
-
-- Lead with the answer first.
-- Be concise and factual; no filler.
-- Cite exact filenames, mod versions, and log line numbers.
+- `scripts/audit_mods.py <mods_dir> [--intermediary <jar>]` — duplicate IDs, `breaks`/`conflicts`, MC version check, optional intermediary symbols, and basic suspicious class-name scan.
+- `scripts/check_mrpack.py <pack.mrpack|modrinth.index.json>` — validate `modrinth.index.json` JSON and `files[]` sizes/hashes.
+- `scripts/parse_log.py <log_file> [--tail N]` — extract ERROR/FATAL, `Caused by`, `MixinApplyError`, `NoClassDefFoundError`, `NoSuchMethodError`, and tail lines.

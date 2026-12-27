@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit Fabric mod jars for duplicate IDs, breaks/conflicts, and intermediary symbols."""
+"""Scan a Fabric mods/ folder for duplicates, breaks/conflicts, intermediary symbols, and basic red flags."""
 
 import argparse
 import json
@@ -11,30 +11,20 @@ from collections import defaultdict
 from pathlib import Path
 
 SYMBOL_RE = re.compile(r"\b(?:class|method|field)_\d+\b")
+SUSPICIOUS_CLASS_RE = re.compile(
+    r"(serverlist|addserver|featuredserver|webhook|discordwebhook|tokengrab|stealer)",
+    re.IGNORECASE,
+)
+OBFUSCATED_SEGMENT_RE = re.compile(r"^[a-zA-Z]{1,2}$")
 
-# JVM constant pool tag -> fixed payload byte size (excluding 1-byte tag)
 CP_FIXED_SIZES = {
-    3: 4,   # Integer
-    4: 4,   # Float
-    5: 8,   # Long (consumes 2 slots)
-    6: 8,   # Double (consumes 2 slots)
-    7: 2,   # Class
-    8: 2,   # String
-    9: 4,   # Fieldref
-    10: 4,  # Methodref
-    11: 4,  # InterfaceMethodref
-    12: 4,  # NameAndType
-    15: 3,  # MethodHandle
-    16: 2,  # MethodType
-    17: 4,  # Dynamic
-    18: 4,  # InvokeDynamic
-    19: 2,  # Module
-    20: 2,  # Package
+    3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4,
+    11: 4, 12: 4, 15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2,
 }
 
 
 def extract_class_utf8_strings(data: bytes) -> list[str]:
-    """Parse UTF-8 entries from a JVM .class constant pool."""
+    """Extract UTF-8 entries from a JVM .class constant pool."""
     if len(data) < 10 or data[:4] != b"\xca\xfe\xba\xbe":
         return []
     cp_count = struct.unpack(">H", data[8:10])[0]
@@ -44,14 +34,13 @@ def extract_class_utf8_strings(data: bytes) -> list[str]:
     while idx < cp_count and pos < len(data):
         tag = data[pos]
         pos += 1
-        if tag == 1:  # Utf8
+        if tag == 1:
             if pos + 2 > len(data):
                 break
             length = struct.unpack(">H", data[pos:pos + 2])[0]
             pos += 2
-            raw = data[pos:pos + length]
+            strings.append(data[pos:pos + length].decode("utf-8", errors="ignore"))
             pos += length
-            strings.append(raw.decode("utf-8", errors="ignore"))
         elif tag in CP_FIXED_SIZES:
             pos += CP_FIXED_SIZES[tag]
             if tag in (5, 6):
@@ -67,9 +56,8 @@ def load_intermediary_symbols(jar_path: Path) -> set[str]:
     symbols: set[str] = set()
     with zipfile.ZipFile(jar_path, "r") as zf:
         for name in zf.namelist():
-            if name.endswith(".tiny") or name == "mappings/mappings.tiny":
-                text = zf.read(name).decode("utf-8", errors="ignore")
-                symbols.update(SYMBOL_RE.findall(text))
+            if name.endswith(".tiny"):
+                symbols.update(SYMBOL_RE.findall(zf.read(name).decode("utf-8", errors="ignore")))
             elif name.endswith(".class"):
                 symbols.update(SYMBOL_RE.findall(name))
                 for entry in extract_class_utf8_strings(zf.read(name)):
@@ -79,18 +67,16 @@ def load_intermediary_symbols(jar_path: Path) -> set[str]:
 
 
 def read_fabric_mod_json(zf: zipfile.ZipFile) -> dict | None:
-    """Read fabric.mod.json from a jar if present."""
     try:
         raw = zf.read("fabric.mod.json")
     except KeyError:
         return None
-    text = raw.decode("utf-8-sig", errors="replace")
-    return json.loads(text, strict=False)
+    return json.loads(raw.decode("utf-8-sig", errors="replace"), strict=False)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Audit a Fabric mods directory for duplicates, conflicts, and intermediary mismatches."
+        description="Audit a Fabric mods/ directory for duplicates, conflicts, intermediary symbols, and red flags."
     )
     parser.add_argument("mods_dir", type=Path, help="Path to the mods/ directory")
     parser.add_argument(
@@ -112,7 +98,7 @@ def main() -> int:
             return 1
         intermediary_symbols = load_intermediary_symbols(args.intermediary)
         if not intermediary_symbols:
-            print(f"WARNING: no intermediary symbols extracted from {args.intermediary}", file=sys.stderr)
+            print(f"WARNING: no intermediary symbols found in {args.intermediary}", file=sys.stderr)
 
     jars = sorted(args.mods_dir.glob("*.jar"))
     mod_entries: list[dict] = []
@@ -136,22 +122,37 @@ def main() -> int:
                         provided_ids[provided.strip()].append((jar.name, version))
                 mod_entries.append({"jar": jar.name, "id": mod_id, "version": version, "meta": meta})
 
+                class_names = [m for m in zf.namelist() if m.endswith(".class") and not m.startswith("META-INF/")]
+                suspicious = [c for c in class_names if SUSPICIOUS_CLASS_RE.search(c)]
+                if suspicious:
+                    issues += 1
+                    sample = ", ".join(suspicious[:5])
+                    extra = f" (+{len(suspicious) - 5} more)" if len(suspicious) > 5 else ""
+                    print(f"[SUSPICIOUS] {jar.name} ({mod_id} {version}): {sample}{extra}")
+
+                obfuscated_count = sum(
+                    1 for c in class_names if OBFUSCATED_SEGMENT_RE.match(Path(c).stem)
+                )
+                if class_names and obfuscated_count >= 10 and obfuscated_count / len(class_names) > 0.6:
+                    print(
+                        f"[WARNING] {jar.name} ({mod_id} {version}): "
+                        f"{obfuscated_count}/{len(class_names)} classes have very short names (possible obfuscation)"
+                    )
+
                 if intermediary_symbols:
                     missing: set[str] = set()
-                    for member in zf.namelist():
-                        if not member.endswith(".class"):
-                            continue
-                        for s in extract_class_utf8_strings(zf.read(member)):
-                            if "_" not in s:
+                    for member in class_names:
+                        for entry in extract_class_utf8_strings(zf.read(member)):
+                            if "_" not in entry:
                                 continue
-                            for sym in SYMBOL_RE.findall(s):
+                            for sym in SYMBOL_RE.findall(entry):
                                 if sym not in intermediary_symbols:
                                     missing.add(sym)
                     if missing:
                         issues += 1
                         sample = ", ".join(sorted(missing)[:10])
                         extra = f" (+{len(missing) - 10} more)" if len(missing) > 10 else ""
-                        print(f"[INTERMEDIARY] {jar.name} ({mod_id} {version}): {len(missing)} missing symbols: {sample}{extra}")
+                        print(f"[INTERMEDIARY] {jar.name} ({mod_id} {version}): {len(missing)} missing: {sample}{extra}")
         except (zipfile.BadZipFile, json.JSONDecodeError) as exc:
             issues += 1
             print(f"[ERROR] {jar.name}: failed to inspect jar ({exc})")

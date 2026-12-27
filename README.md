@@ -1,27 +1,24 @@
 # fabric-modpack-helper
 
-Universal Minecraft Fabric modpack troubleshooting, auditing, and maintenance plugin for **Antigravity**, **Claude Code**, and **Codex**.
+General-purpose Minecraft Fabric modpack plugin for **Antigravity**, **Claude Code**, and **Codex**.
 
 ## What It Includes
 
-- **Crash & conflict workflow** (`skills/fabric-modpack-helper/SKILL.md` + `rules/AGENTS.md`): classifies Fabric dependency errors, API mismatches, Mixin failures, native `hs_err_pid` GPU crashes, and silent/truncated exits.
-- **Built-in research skill** (`skills/search-fabric/SKILL.md`): gathers upstream crash info, GitHub Issues, Modrinth/CurseForge compatibility, and changelogs using the host agent's native web search/fetch tools (no API keys or extra dependencies).
-- **Optional crash ledger** (`references/crash-ledger-template.md`): structured `crashes.md` template (used only if `crashes.md` exists or you ask to log crashes).
-- **Python 3 stdlib scripts** (`skills/fabric-modpack-helper/scripts/`, zero external dependencies):
-  - `diagnose.py` — classifies `latest.log`, `crash-reports/`, and `hs_err_pid*.log`.
-  - `mods.py` — detects duplicate mod IDs, declared `breaks`/`conflicts`, and optional missing `intermediary` bytecode symbols.
-  - `config.py` — validates UTF-8 No-BOM, JSON syntax, and multi-line TOML (`check`), formats readable JSON (`format`), or compacts JSON only when explicitly requested (`compact`).
-  - `mrpack.py` — validates `.mrpack` `modrinth.index.json` `fileSize`, `sha1`, and `sha512` fields.
-- **Cross-platform manifests**:
-  - `plugin.json` (Antigravity)
-  - `.claude-plugin/plugin.json` & `.claude-plugin/marketplace.json` (Claude Code)
-  - `.codex-plugin/plugin.json` (Codex)
+- **Core workflows** (`skills/fabric-modpack-helper/SKILL.md` + `rules/AGENTS.md`):
+  - Diagnose crashes & logs (dependency errors, API mismatches, Mixin failures, native GPU crashes, silent exits)
+  - Audit mods & conflicts (`fabric.mod.json` checks, MC version compatibility, optional `intermediary` symbols, basic red flags)
+  - Safe updates & downgrades (prefer stable `release`, stepwise rollback)
+  - Normal pack & config hygiene (readable configs, `.mrpack` validation)
+  - Crash ledger (`crashes.md` template in `references/crash-ledger-template.md`)
+- **Python 3 stdlib scripts** (`skills/fabric-modpack-helper/scripts/`):
+  - `audit_mods.py` — duplicate mod IDs, `breaks`/`conflicts`, optional `--intermediary <jar>`, and basic suspicious class-name scan.
+  - `check_mrpack.py` — validates `.mrpack` `modrinth.index.json` (`fileSize`, `hashes.sha1`, `hashes.sha512`).
+  - `parse_log.py` — extracts ERROR/FATAL, `Caused by`, `MixinApplyError`, `NoClassDefFoundError`, `NoSuchMethodError`, and tail lines.
+- **Bundled research skill** (`skills/search-fabric/SKILL.md`): gathers upstream crash context from GitHub Issues, Modrinth, CurseForge, and changelogs using the host agent's built-in search tools.
 
 ## Installation
 
 ### Antigravity
-
-Copy the plugin files to `~/.gemini/config/plugins/fabric-modpack-helper/`:
 
 ```bash
 mkdir -p ~/.gemini/config/plugins/fabric-modpack-helper
@@ -30,32 +27,24 @@ cp -R plugin.json rules skills ~/.gemini/config/plugins/fabric-modpack-helper/
 
 ### Claude Code
 
-**As a plugin (recommended):**
+```bash
+mkdir -p ~/.claude/skills
+cp -R skills/fabric-modpack-helper ~/.claude/skills/fabric-modpack-helper
+```
+
+Or install as a plugin via the bundled marketplace manifest:
 
 ```text
 /plugin marketplace add tiotiootio5/plugin
 /plugin install fabric-modpack-helper@fabric-modpack-helper-marketplace
 ```
 
-**Or as standalone skills:**
-
-```bash
-mkdir -p ~/.claude/skills
-cp -R skills/fabric-modpack-helper skills/search-fabric ~/.claude/skills/
-```
-
 ### Codex
 
-**As skills (recommended):**
-
 ```bash
-mkdir -p ~/.agents/skills
-cp -R skills/fabric-modpack-helper skills/search-fabric ~/.agents/skills/
+mkdir -p ~/.codex/skills
+cp -R skills/fabric-modpack-helper ~/.codex/skills/fabric-modpack-helper
 ```
-
-For legacy Codex setups, copy into `~/.codex/skills/` instead (do **not** install into both `~/.agents/skills/` and `~/.codex/skills/` at the same time to avoid duplicate entries).
-
-For Codex plugin bundles, `.codex-plugin/plugin.json` is included at the repository root and points to `./skills`.
 
 ## License
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a .mrpack archive's modrinth.index.json fileSize, sha1, and sha512 fields."""
+"""Validate a .mrpack archive's modrinth.index.json (fileSize, sha1, sha512)."""
 
 import argparse
 import json
