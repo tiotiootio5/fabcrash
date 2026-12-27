@@ -38,13 +38,16 @@ Whenever a crash, conflict, or version issue is found, **automatically activate 
   - Always save/suggest config edits as **UTF-8 without BOM**, valid human-readable syntax (never minified), and re-check with `audit_configs.py` if an error occurs after editing.
 - Ask permission before modifying or downloading modpack files.
 
-## 4. Crash Ledger (`crashes.md`)
+## 4. Crash & Working Ledgers (`crashes.md` & `working.md`)
 
-**Automatically save to `crashes.md` using `scripts/ledger.py` without asking the user first** (it only appends to `crashes.md`, enforces the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md), and rejects duplicate `(MC Version, Mod & Version, Root Cause)` rows):
+**Automatically save using `scripts/ledger.py` without asking the user first** (it only appends to the target ledger file, enforces the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md), and rejects duplicates):
 
-- **Resolved crash:** record the exact root cause, fix, and log/line evidence.
-- **Conflict fixed via config:** record the conflicting mod(s) & version(s), the conflict in `Root Cause`, the exact config file/key/value change in `Fix`, and log/config evidence.
-- **Verified working / compatible mod version (no crash):** record `Root Cause` as `OK / No crash` (or `OK / Compatible with <other-mod> <ver>`), `Fix` as `Keep version (verified working)`, and exact evidence (e.g., `latest.log` normal exit or audit output) so working versions are remembered.
+- **`crashes.md` (default — crashes & conflicts):**
+  - **Resolved crash:** record the exact root cause, fix, and log/line evidence.
+  - **Conflict fixed via config:** record the conflicting mod(s) & version(s), the conflict in `Root Cause`, the exact config file/key/value change in `Fix`, and log/config evidence.
+- **`working.md` (separate — verified working mods):**
+  - Pass `working.md` as the target file (`scripts/ledger.py working.md ...`).
+  - Record verified non-crashing or compatible mod versions with `--root-cause "OK / No crash"` (or `"OK / Compatible with <other-mod> <ver>"`), `--fix "Keep version (verified working)"`, and exact evidence (e.g., `latest.log` normal exit or audit output).
 
 In chat-only environments without disk write access, output the Markdown row in chat instead.
 

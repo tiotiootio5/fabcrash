@@ -25,6 +25,13 @@ HEADER_LINES = [
     "| --- | --- | --- | --- | --- | --- | --- |",
 ]
 
+WORKING_HEADER_LINES = [
+    "# Working & Compatible Mods Ledger",
+    "",
+    "| MC Version | Fabric Loader | Mod & Version | Scope | Status | Note | Evidence |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+]
+
 WS_RE = re.compile(r"\s+")
 _PROCESS_LOCK = threading.Lock()
 
@@ -149,7 +156,8 @@ def add_entry(
 
             fh.seek(0, os.SEEK_END)
             if not existing.strip():
-                payload = "\n".join(HEADER_LINES + [row]) + "\n"
+                header = WORKING_HEADER_LINES if ledger_path.name.lower() == "working.md" else HEADER_LINES
+                payload = "\n".join(header + [row]) + "\n"
             else:
                 prefix = "\n" if not existing.endswith("\n") else ""
                 payload = prefix + row + "\n"

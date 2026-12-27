@@ -7,7 +7,7 @@ Find the real cause of a Minecraft Fabric crash before your AI agent blames the 
 ![Version](https://img.shields.io/badge/Version-1.2.2-0969da)
 ![Python](https://img.shields.io/badge/Python-3.11%E2%80%933.13%20stdlib-3776AB?logo=python&logoColor=white)
 ![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-1f2937)
-![Tests](https://img.shields.io/badge/Tests-69%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/Tests-70%20passing-2ea44f)
 ![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red)
 
 ## Try It in 5 Seconds
