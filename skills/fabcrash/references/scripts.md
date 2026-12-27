@@ -46,6 +46,17 @@ python3 skills/fabcrash/scripts/triage.py [workspace_dir] [--mc-version X.Y.Z] [
 - One-shot read-only runner for `/fabcrash auto`. Detects logs (`latest.log`, `latestlog.txt`, `launcher_log.txt`, newest `crash-reports/*.txt`, newest `hs_err_pid*.log`), auto-extracts Minecraft, Fabric Loader, and Java versions from log headers, and audits `mods/`, `config/`, `options.txt`, and `*.mrpack`/`modrinth.index.json` inside the target folder or its `.minecraft/` / `minecraft/` subdirectory.
 - Progressively trims `tail`, `warnings`, low-priority log lines, `mods.messages`, `configs.errors`, and `mrpack[].errors` to stay compact within `--max-chars`.
 
+## `reach.py`
+```text
+python3 skills/fabcrash/scripts/reach.py modrinth search "<query>" [--mc X.Y.Z] [--loader fabric] [--limit 5]
+python3 skills/fabcrash/scripts/reach.py modrinth versions <slug> [--mc X.Y.Z] [--loader fabric] [--channel release|beta|alpha] [--limit 5]
+python3 skills/fabcrash/scripts/reach.py github issues <owner/repo> "<query>" [--state all|open|closed] [--limit 5]
+python3 skills/fabcrash/scripts/reach.py github read <owner/repo> <path> [--ref main]
+python3 skills/fabcrash/scripts/reach.py doctor
+```
+- Optional read-only HTTP `GET` lookup CLI inspired by Agent-Reach (uniform JSON envelope: `{schema_version, ok, channel, action, backend, items, meta, error}`, `meta.untrusted: true`).
+- Stdlib only, zero API keys, zero cookies/browser access, allowlisted HTTPS hosts only (`api.modrinth.com`, `api.github.com`, `raw.githubusercontent.com`), 10s timeout, 1 MiB response cap, `--max-chars 4000` default.
+
 ## Verified Official Launcher Paths
 
 - **Vanilla Minecraft Launcher:**

@@ -2,12 +2,12 @@
 
 Find the real cause of a Minecraft Fabric crash before your AI agent blames the last mod in the log.
 
-`fabcrash` is a read-only CLI and agent plugin (v1.1.0) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents across **Windows**, **Linux**, **macOS**, and **Android launcher folders (e.g., PojavLauncher)**. It stream-parses Fabric logs, audits mod conflicts and nested dependencies, validates configs and `.mrpack` archives, and outputs compact text or `--json` using **Python 3 stdlib only**. Only `ledger.py` writes a file (`crashes.md`).
+`fabcrash` is a read-only CLI and agent plugin (v1.2.0) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents across **Windows**, **Linux**, **macOS**, and **Android launcher folders (e.g., PojavLauncher, Zalith Launcher)**. It stream-parses Fabric logs, audits mod conflicts and nested dependencies, validates configs and `.mrpack` archives, and includes an optional `reach.py` HTTP `GET` lookup CLI for Modrinth/GitHub using **Python 3 stdlib only**. Only `ledger.py` writes a file (`crashes.md`).
 
-![Version](https://img.shields.io/badge/Version-1.1.0-0969da)
+![Version](https://img.shields.io/badge/Version-1.2.0-0969da)
 ![Python](https://img.shields.io/badge/Python-3.11%E2%80%933.13%20stdlib-3776AB?logo=python&logoColor=white)
 ![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-1f2937)
-![Tests](https://img.shields.io/badge/Tests-56%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/Tests-61%20passing-2ea44f)
 ![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red)
 
 ## Try It in 5 Seconds
@@ -54,6 +54,7 @@ Pasting a 2,000-line `latest.log` into an AI chat wastes context and often leads
 | `skills/fabcrash/scripts/audit_configs.py` | Read-only validator for `.json` (comment warning), `.toml` (`tomllib` on Python 3.11+), and `options.txt`; unsupported formats (`.json5`, `.cfg`, `.yaml`) are reported as `[UNSUPPORTED]` |
 | `skills/fabcrash/scripts/check_mrpack.py` | MRPACK v1 validation: safe relative paths, zip-slip protection, CRC integrity, `fileSize`, SHA-1/SHA-512 hashes, trusted download host warnings, and optional `env` |
 | `skills/fabcrash/scripts/ledger.py` | Append-only `crashes.md` writer that rejects duplicate `(MC Version, Mod & Version, Root Cause)` rows without rewriting existing content |
+| `skills/fabcrash/scripts/reach.py` | Optional read-only HTTP `GET` lookup CLI (Agent-Reach-style JSON envelope) for Modrinth API v2, GitHub issues, raw repo files, and `doctor`; allowlisted HTTPS hosts only, zero API keys |
 | `skills/fabcrash/SKILL.md` | Guided triage workflow, safe fix order (`install dependency → de-conflict config → update mod → downgrade 1 step → replace/remove`), and `crashes.md` ledger rules |
 | `skills/search-fabcrash/SKILL.md` | Automatic research brain (capped at 5 web searches / 3 repo file fetches, treats web content as untrusted data) targeting official GitHub repos, Modrinth, CurseForge, and Fabric docs |
 
@@ -120,7 +121,7 @@ Copy `skills/fabcrash` and `skills/search-fabcrash` into `.agents/skills/` (or `
 python3 -m unittest discover -s tests -v
 ```
 
-Currently **56/56 tests pass** using Python stdlib only. GitHub Actions CI runs manifest validation, Python syntax checks, and the full unittest suite across `ubuntu-latest`, `windows-latest`, and `macos-latest` on Python 3.11, 3.12, and 3.13.
+Currently **61/61 tests pass** using Python stdlib only. GitHub Actions CI runs manifest validation, Python syntax checks, and the full unittest suite across `ubuntu-latest`, `windows-latest`, and `macos-latest` on Python 3.11, 3.12, and 3.13.
 
 ## Structure
 
@@ -148,10 +149,11 @@ fabcrash/
 │   │       ├── check_mrpack.py
 │   │       ├── ledger.py
 │   │       ├── parse_log.py
+│   │       ├── reach.py
 │   │       └── triage.py
 │   └── search-fabcrash/
 │       └── SKILL.md
-└── tests/                                   # 56 unittest cases (stdlib only)
+└── tests/                                   # 61 unittest cases (stdlib only)
 ```
 
 ## Issues & Feedback
