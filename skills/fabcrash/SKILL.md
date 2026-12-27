@@ -23,8 +23,8 @@ Run `scripts/audit_mods.py <mods_dir> [--mc-version <ver>] [--intermediary <jar>
 
 - Duplicate mod IDs across jars
 - Declared `breaks`, `conflicts`, `depends`, `provides`, and nested `META-INF/jars/` dependencies evaluated against Fabric version constraints
-- Minecraft version compatibility (`depends.minecraft` when `--mc-version` is provided: compatible, incompatible, or unknown)
-- Optional cross-version bytecode symbol heuristic using `--intermediary <path-to-jar>` (reported as a warning, not proof of incompatibility)
+- Minecraft version compatibility (`depends.minecraft` when `--mc-version` is provided: `COMPATIBLE`, `INCOMPATIBLE`, or `UNKNOWN` — unparseable/unsupported constraints such as whitespace-separated operators like `>= 1.21.0` return `UNKNOWN`, never `COMPATIBLE` or false `INCOMPATIBLE`)
+- Optional cross-version bytecode symbol heuristic using `--intermediary <path-to-jar>` (reported as `[INTERMEDIARY]` warning or `[INTERMEDIARY_UNKNOWN]` when unreadable/unknown; never proof of incompatibility or malware)
 - Lightweight class-name indicators (`[INDICATOR:HIGH]` / `[INDICATOR:LOW]`; never treated as confirmed malware)
 
 ## 3. Safe Updates & Downgrades

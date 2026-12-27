@@ -50,19 +50,30 @@ class TestVersionConstraints(unittest.TestCase):
         self.assertTrue(audit_mods.match_constraint("1.21.1", "=1.21.1"))
         self.assertFalse(audit_mods.match_constraint("1.21.0", "1.21.1"))
         self.assertTrue(audit_mods.match_constraint("1.21.1", ">=1.21.0 <1.21.2"))
-        self.assertTrue(audit_mods.match_constraint("1.21.1", ">= 1.21.0 <= 1.21.1"))
+        self.assertTrue(audit_mods.match_constraint("1.21.1", ">=1.21.0 <=1.21.1"))
         self.assertFalse(audit_mods.match_constraint("1.21.2", ">=1.21.0 <1.21.2"))
+        # Fabric Loader 0.12+ rejects whitespace between operator and version (issue #616).
+        self.assertIsNone(audit_mods.match_constraint("1.21.1", ">= 1.21.0 <= 1.21.1"))
 
     def test_wildcards_tilde_caret(self) -> None:
         self.assertTrue(audit_mods.match_constraint("1.21.4", "1.21.x"))
+        self.assertTrue(audit_mods.match_constraint("1.21.0-rc.1", "1.21.x"))
+        self.assertFalse(audit_mods.match_constraint("1.22.0-rc.1", "1.21.x"))
         self.assertFalse(audit_mods.match_constraint("1.20.6", "1.21.x"))
+        self.assertTrue(audit_mods.match_constraint("1.21.4", "1.21.*"))
+        self.assertTrue(audit_mods.match_constraint("1.21.4", "1.21.x.x"))
         self.assertTrue(audit_mods.match_constraint("1.21.4", "*"))
+        # Official Fabric spec: ~a.b.c -> >=a.b.c <a.(b+1).0-
         self.assertTrue(audit_mods.match_constraint("1.21.3", "~1.21.1"))
+        self.assertFalse(audit_mods.match_constraint("1.22.0-alpha.1", "~1.21.1"))
         self.assertFalse(audit_mods.match_constraint("1.22.0", "~1.21.1"))
+        # Official Fabric spec: ^a.b.c -> >=a.b.c <(a+1).0.0- (no 0.x special case).
         self.assertTrue(audit_mods.match_constraint("1.25.0", "^1.21.1"))
+        self.assertFalse(audit_mods.match_constraint("2.0.0-alpha.1", "^1.21.1"))
         self.assertFalse(audit_mods.match_constraint("2.0.0", "^1.21.1"))
         self.assertTrue(audit_mods.match_constraint("0.2.5", "^0.2.1"))
-        self.assertFalse(audit_mods.match_constraint("0.3.0", "^0.2.1"))
+        self.assertTrue(audit_mods.match_constraint("0.5.0", "^0.2.1"))
+        self.assertFalse(audit_mods.match_constraint("1.0.0-alpha.1", "^0.2.1"))
 
     def test_or_array_and_prerelease(self) -> None:
         self.assertTrue(audit_mods.match_constraint("1.20.1", ["1.20.1", ">=1.21.0 <1.21.2"]))
@@ -70,11 +81,17 @@ class TestVersionConstraints(unittest.TestCase):
         self.assertTrue(audit_mods.match_constraint("1.21.0", ">=1.21.0-rc.1"))
         self.assertFalse(audit_mods.match_constraint("1.21.0-beta.1", ">=1.21.0"))
         self.assertTrue(audit_mods.match_constraint("1.21.0-beta.2", ">1.21.0-beta.1"))
+        # Empty pre-release (e.g. 1.2-) is earliest possible pre-release.
+        self.assertTrue(audit_mods.match_constraint("1.2.0-alpha.1", ">=1.2-"))
+        self.assertTrue(audit_mods.match_constraint("1.2.0-alpha.1", ">1.2-"))
+        self.assertFalse(audit_mods.match_constraint("1.1.9", ">=1.2-"))
 
     def test_unknown_syntax(self) -> None:
         self.assertIsNone(audit_mods.match_constraint("1.21.1", "???"))
         self.assertIsNone(audit_mods.match_constraint("custom-build", ">=1.0.0"))
         self.assertIsNone(audit_mods.match_constraint("1.21.1", []))
+        self.assertIsNone(audit_mods.match_constraint("1.21.1", "1.x.2"))
+        self.assertIsNone(audit_mods.match_constraint("1.21.1", ">=1.21.x"))
 
 
 class TestAuditMods(unittest.TestCase):
@@ -213,6 +230,26 @@ class TestAuditMods(unittest.TestCase):
         self.assertGreaterEqual(warnings, 2, msgs)
         self.assertTrue(any("[INDICATOR:HIGH]" in m and "NOT proof of malware" in m for m in msgs))
         self.assertTrue(any("[INDICATOR:LOW]" in m for m in msgs))
+
+    def test_corrupted_and_empty_intermediary_jar(self) -> None:
+        corrupt = self.tmp / "corrupt_intermediary.jar"
+        corrupt.write_bytes(b"not a zip archive")
+        mods_dir = self.tmp / "mods_empty"
+        mods_dir.mkdir()
+        make_jar(mods_dir / "a.jar", {"schemaVersion": 1, "id": "mod_a", "version": "1.0.0"})
+
+        errors, warnings, _, msgs = audit_mods.audit_mods_dir(mods_dir, intermediary_path=corrupt)
+        self.assertEqual(errors, 0, msgs)
+        self.assertEqual(warnings, 1, msgs)
+        self.assertTrue(any("[INTERMEDIARY_UNKNOWN]" in m for m in msgs))
+
+        empty_map = self.tmp / "empty_intermediary.jar"
+        with zipfile.ZipFile(empty_map, "w") as zf:
+            zf.writestr("README.txt", "no mappings here")
+        errors, warnings, _, msgs = audit_mods.audit_mods_dir(mods_dir, intermediary_path=empty_map)
+        self.assertEqual(errors, 0, msgs)
+        self.assertEqual(warnings, 1, msgs)
+        self.assertTrue(any("[INTERMEDIARY_UNKNOWN]" in m for m in msgs))
 
 
 if __name__ == "__main__":

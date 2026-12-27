@@ -100,14 +100,17 @@ def parse_version(raw: str) -> SemanticVersion | None:
 
     pre_tuple: tuple[str | int, ...] | None = None
     if pre_str is not None:
-        if not pre_str:
-            return None
-        pre_parts: list[str | int] = []
-        for token in pre_str.split("."):
-            if not token:
-                return None
-            pre_parts.append(int(token) if token.isdigit() else token)
-        pre_tuple = tuple(pre_parts)
+        if pre_str == "":
+            # Fabric Loader supports empty pre-release (e.g. "1.2-") as the earliest
+            # possible pre-release for that component tuple.
+            pre_tuple = ()
+        else:
+            pre_parts: list[str | int] = []
+            for token in pre_str.split("."):
+                if not token:
+                    return None
+                pre_parts.append(int(token) if token.isdigit() else token)
+            pre_tuple = tuple(pre_parts)
 
     return SemanticVersion(components=comps, prerelease=pre_tuple, raw=s)
 
@@ -120,13 +123,19 @@ def compare_versions(a: SemanticVersion, b: SemanticVersion) -> int:
     if ac != bc:
         return -1 if ac < bc else 1
 
-    # No prerelease > any prerelease.
+    # No prerelease > any prerelease; empty prerelease () is earliest possible.
     if a.prerelease is None and b.prerelease is None:
         return 0
     if a.prerelease is None:
         return 1
     if b.prerelease is None:
         return -1
+    if a.prerelease == b.prerelease:
+        return 0
+    if a.prerelease == ():
+        return -1
+    if b.prerelease == ():
+        return 1
 
     for ap, bp in zip(a.prerelease, b.prerelease):
         if ap == bp:
@@ -140,12 +149,11 @@ def compare_versions(a: SemanticVersion, b: SemanticVersion) -> int:
             return 1
         return -1 if ap < bp else 1
 
-    if len(a.prerelease) == len(b.prerelease):
-        return 0
     return -1 if len(a.prerelease) < len(b.prerelease) else 1
 
 
 def _eval_wildcard(version: SemanticVersion, pattern: str) -> bool | None:
+    """Evaluate Fabric X-range (e.g. 1.x, 1.2.x, 1.2.*): >=prefix- <bumped_prefix-."""
     s = pattern.strip().lstrip("vV")
     if s == "*":
         return True
@@ -154,14 +162,26 @@ def _eval_wildcard(version: SemanticVersion, pattern: str) -> bool | None:
         return None
     if not any(p in ("*", "x", "X") for p in parts):
         return None
-    # Fabric wildcard: x/* terminates matching at that segment.
-    v_comps = version.normalized_components(max(len(parts), 3))
-    for i, part in enumerate(parts):
+
+    prefix: list[int] = []
+    saw_wildcard = False
+    for part in parts:
         if part in ("*", "x", "X"):
-            return True
-        if int(part) != v_comps[i]:
-            return False
-    return True
+            saw_wildcard = True
+        elif saw_wildcard:
+            # Numeric segment after wildcard (e.g. 1.x.2) is unsupported/invalid.
+            return None
+        else:
+            prefix.append(int(part))
+
+    if not prefix:
+        return True
+
+    lower = SemanticVersion(tuple(prefix), prerelease=())
+    bumped = list(prefix)
+    bumped[-1] += 1
+    upper = SemanticVersion(tuple(bumped), prerelease=())
+    return compare_versions(version, lower) >= 0 and compare_versions(version, upper) < 0
 
 
 def _eval_single_predicate(version: SemanticVersion, token: str) -> bool | None:
@@ -180,10 +200,10 @@ def _eval_single_predicate(version: SemanticVersion, token: str) -> bool | None:
         return None
 
     # Wildcard (only valid with '=' or no operator).
-    if any(ch in rhs for ch in ("*", "x", "X")) and op == "=":
-        wc = _eval_wildcard(version, rhs)
-        if wc is not None:
-            return wc
+    if any(ch in rhs for ch in ("*", "x", "X")):
+        if op != "=":
+            return None
+        return _eval_wildcard(version, rhs)
 
     target = parse_version(rhs)
     if target is None:
@@ -201,30 +221,23 @@ def _eval_single_predicate(version: SemanticVersion, token: str) -> bool | None:
     if op == "<=":
         return cmp_val <= 0
     if op == "~":
-        # Compatible patch/minor:
-        # ~1.2.3 -> >=1.2.3 <1.3.0
-        # ~1.2   -> >=1.2.0 <1.3.0
-        # ~1     -> >=1.0.0 <2.0.0
+        # Official Fabric Loader spec:
+        # ~a.b.c -> >=a.b.c <a.(b+1).0-
+        # ~a.b   -> >=a.b.0 <a.(b+1).0-
+        # ~a     -> >=a.0.0 <(a+1).0.0-
         if cmp_val < 0:
             return False
         if len(target.components) == 1:
-            upper = SemanticVersion((target.major + 1, 0, 0))
+            upper = SemanticVersion((target.major + 1, 0, 0), prerelease=())
         else:
-            upper = SemanticVersion((target.major, target.minor + 1, 0))
+            upper = SemanticVersion((target.major, target.minor + 1, 0), prerelease=())
         return compare_versions(version, upper) < 0
     if op == "^":
-        # Fabric caret semantics:
-        # ^1.2.3 -> >=1.2.3 <2.0.0
-        # ^0.2.3 -> >=0.2.3 <0.3.0
-        # ^0.0.3 -> >=0.0.3 <0.0.4
+        # Official Fabric Loader spec:
+        # ^a.b.c -> >=a.b.c <(a+1).0.0- (no special casing for 0.x).
         if cmp_val < 0:
             return False
-        if target.major > 0:
-            upper = SemanticVersion((target.major + 1, 0, 0))
-        elif target.minor > 0:
-            upper = SemanticVersion((0, target.minor + 1, 0))
-        else:
-            upper = SemanticVersion((0, 0, target.patch + 1))
+        upper = SemanticVersion((target.major + 1, 0, 0), prerelease=())
         return compare_versions(version, upper) < 0
     return None
 
@@ -267,29 +280,16 @@ def match_constraint(version_str: str, constraint: object) -> bool | None:
         return None
 
     # Space-separated predicates in a single string are logical AND.
+    # Fabric Loader 0.12+ does not allow whitespace between an operator and its version
+    # (see FabricMC/fabric-loader#616), so standalone operator tokens evaluate to UNKNOWN.
     tokens = [t for t in expr.split() if t]
     if not tokens:
         return None
 
-    # Merge operator separated from value by whitespace (e.g. ">= 1.21.0").
-    merged: list[str] = []
-    i = 0
-    while i < len(tokens):
-        if tokens[i] in (">=", "<=", ">", "<", "=", "^", "~") and i + 1 < len(tokens):
-            merged.append(tokens[i] + tokens[i + 1])
-            i += 2
-        else:
-            merged.append(tokens[i])
-            i += 1
-
-    saw_unknown = False
-    for tok in merged:
-        res = _eval_single_predicate(ver, tok)
-        if res is False:
-            return False
-        if res is None:
-            saw_unknown = True
-    return None if saw_unknown else True
+    results = [_eval_single_predicate(ver, tok) for tok in tokens]
+    if any(res is None for res in results):
+        return None
+    return all(res is True for res in results)
 
 
 def extract_class_utf8_strings(data: bytes) -> list[str]:
@@ -401,13 +401,23 @@ def audit_mods_dir(
 
     intermediary_symbols: set[str] | None = None
     if intermediary_path is not None:
-        intermediary_symbols = load_intermediary_symbols(intermediary_path)
-        if not intermediary_symbols:
+        try:
+            intermediary_symbols = load_intermediary_symbols(intermediary_path)
+        except (zipfile.BadZipFile, OSError) as exc:
+            intermediary_symbols = None
             warnings += 1
             messages.append(
-                f"[WARNING] No intermediary symbols extracted from {intermediary_path}; "
-                "cross-version symbol check skipped."
+                f"[INTERMEDIARY_UNKNOWN] Cannot read intermediary jar {intermediary_path} ({exc}); "
+                "cross-version heuristic skipped (result is UNKNOWN)."
             )
+        else:
+            if not intermediary_symbols:
+                intermediary_symbols = None
+                warnings += 1
+                messages.append(
+                    f"[INTERMEDIARY_UNKNOWN] No intermediary symbols extracted from {intermediary_path}; "
+                    "unknown mapping format or empty jar (result is UNKNOWN)."
+                )
 
     jars = sorted(mods_dir.glob("*.jar"))
     mod_entries: list[dict] = []
@@ -503,7 +513,7 @@ def audit_mods_dir(
                         messages.append(
                             f"[INTERMEDIARY] {jar.name} ({mod_id} {version}): "
                             f"{len(missing)} symbol(s) not found in provided mappings "
-                            "(heuristic only — does not prove incompatibility): "
+                            "(heuristic only — does not prove incompatibility or malware): "
                             f"{sample}{extra}"
                         )
         except (zipfile.BadZipFile, json.JSONDecodeError, ValueError, OSError) as exc:
