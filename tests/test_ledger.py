@@ -125,6 +125,65 @@ class TestLedger(unittest.TestCase):
         self.assertTrue(final_text.startswith(initial))
         self.assertIn("| 1.21.1 | 0.16.10 | mod-b 2.0 |", final_text)
 
+    def test_concurrent_threads_keep_one_duplicate_free_entry(self) -> None:
+        import threading
+
+        crashes_md = self.tmp / "crashes.md"
+        results: list[tuple[bool, str]] = []
+        barrier = threading.Barrier(8)
+
+        def add() -> None:
+            barrier.wait()
+            results.append(
+                ledger.add_entry(
+                    crashes_md,
+                    mc_version="1.21.1",
+                    loader="0.16.10",
+                    mod="sodium 0.6.0",
+                    scope="Universal",
+                    root_cause="Same root cause",
+                    fix="Update sodium",
+                    evidence="latest.log:L42",
+                )
+            )
+
+        threads = [threading.Thread(target=add) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual(sum(added for added, _ in results), 1)
+        data_rows = [
+            line for line in crashes_md.read_text(encoding="utf-8").splitlines()
+            if line.startswith("|") and "MC Version" not in line
+            and not line.startswith("| ---")
+        ]
+        self.assertEqual(len(data_rows), 1)
+
+    def test_refuses_symbolic_link_target(self) -> None:
+        target = self.tmp / "real-crashes.md"
+        target.write_text("# real ledger\n", encoding="utf-8")
+        link = self.tmp / "crashes.md"
+        try:
+            link.symlink_to(target)
+        except (NotImplementedError, OSError):
+            self.skipTest("symbolic links unavailable")
+
+        added, detail = ledger.add_entry(
+            link,
+            mc_version="1.21.1",
+            loader="0.16.10",
+            mod="mod-b 2.0",
+            scope="Universal",
+            root_cause="New bug",
+            fix="Pinned version",
+            evidence="latest.log:L42",
+        )
+        self.assertFalse(added)
+        self.assertIn("symbolic link", detail)
+        self.assertEqual(target.read_text(encoding="utf-8"), "# real ledger\n")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -62,11 +62,13 @@ Pasting a 2,000-line `latest.log` into an AI chat wastes context and often leads
 
 Invocation syntax follows each platform's official convention:
 
-- **Claude Code & Cursor:** `/fabcrash latest.log`, `/fabcrash mods/ --mc-version 1.21.1`, `/fabcrash config/`, `/fabcrash pack.mrpack`, or `/fabcrash auto`
+- **Claude Code & Cursor:** `/fabcrash latest.log`, `/fabcrash mods/ --mc-version 1.21.1`, `/fabcrash config/`, `/fabcrash pack.mrpack`, `/fabcrash auto`, `/fabcrash status`, or `/fabcrash off`
 - **Codex:** `$fabcrash` (or automatic skill discovery when working on Fabric files)
 - **Antigravity & `AGENTS.md` agents:** automatic skill discovery via `rules/AGENTS.md` (or ask the agent to run `fabcrash` / `triage.py`)
 
-> **Token Warning:** Running `/fabcrash auto` (or changing `alwaysApply` to `true`) enables automatic Fabric checks across the session and **can drain extra tokens**, especially in long chats. `rules/AGENTS.md` stays `alwaysApply: false` by default.
+`/fabcrash auto` enables monitoring for the **current chat session**, shows a terminal-style banner with the installed version, and runs one initial triage. Use `/fabcrash status` to check the state or `/fabcrash off` to turn monitoring off; direct requests still work while it is off. Auto mode does not poll files or continue into future sessions. `rules/AGENTS.md` stays `alwaysApply: false` by default.
+
+> **Token Warning:** While auto mode is active, the assistant watches Fabric-related context in the conversation and may use extra tokens. It does not make background network requests to check plugin updates; it announces a newer version only when confirmed from an official source.
 
 ## Install
 

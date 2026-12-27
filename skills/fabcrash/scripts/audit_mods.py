@@ -31,6 +31,10 @@ WEAK_INDICATOR_RE = re.compile(
     re.IGNORECASE,
 )
 OBFUSCATED_SEGMENT_RE = re.compile(r"^[a-zA-Z]{1,2}$")
+MAX_JAR_ENTRIES = 50_000
+MAX_JAR_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+MAX_JAR_ENTRY_BYTES = 128 * 1024 * 1024
+MAX_FABRIC_METADATA_BYTES = 4 * 1024 * 1024
 
 SEMVER_RE = re.compile(
     r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.\-]+))?(?:\+([0-9A-Za-z.\-]+))?$"
@@ -334,6 +338,9 @@ def load_intermediary_symbols(jar_path: Path) -> set[str]:
     """Load intermediary class_/method_/field_ symbols from a mappings or mapped MC jar."""
     symbols: set[str] = set()
     with zipfile.ZipFile(jar_path, "r") as zf:
+        resource_error = _validate_zip_resource_limits(zf)
+        if resource_error:
+            raise ValueError(resource_error)
         for name in zf.namelist():
             if name.endswith(".tiny"):
                 symbols.update(SYMBOL_RE.findall(zf.read(name).decode("utf-8", errors="ignore")))
@@ -345,11 +352,27 @@ def load_intermediary_symbols(jar_path: Path) -> set[str]:
     return symbols
 
 
+def _validate_zip_resource_limits(zf: zipfile.ZipFile) -> str | None:
+    infos = zf.infolist()
+    if len(infos) > MAX_JAR_ENTRIES:
+        return f"archive has too many entries ({len(infos)} > {MAX_JAR_ENTRIES})"
+    total = sum(max(0, info.file_size) for info in infos)
+    if total > MAX_JAR_UNCOMPRESSED_BYTES:
+        return f"archive uncompressed size is too large ({total} bytes)"
+    for info in infos:
+        if info.file_size > MAX_JAR_ENTRY_BYTES:
+            return f"archive member exceeds size limit: {info.filename!r}"
+    return None
+
+
 def read_fabric_mod_json(zf: zipfile.ZipFile) -> dict | None:
     try:
-        raw = zf.read("fabric.mod.json")
+        info = zf.getinfo("fabric.mod.json")
     except KeyError:
         return None
+    if info.file_size > MAX_FABRIC_METADATA_BYTES:
+        raise ValueError("fabric.mod.json exceeds size limit")
+    raw = zf.read(info)
     data = json.loads(raw.decode("utf-8-sig", errors="replace"), strict=False)
     if not isinstance(data, dict):
         raise ValueError("fabric.mod.json top-level value must be a JSON object")
@@ -374,8 +397,14 @@ def _collect_nested_mod_ids(
             continue
         label = f"{_prefix}!/{member}" if _prefix else member
         try:
-            jar_bytes = zf.read(member)
+            member_info = zf.getinfo(member)
+            if member_info.file_size > MAX_JAR_ENTRY_BYTES:
+                continue
+            jar_bytes = zf.read(member_info)
             with zipfile.ZipFile(io.BytesIO(jar_bytes), "r") as nzf:
+                resource_error = _validate_zip_resource_limits(nzf)
+                if resource_error:
+                    continue
                 meta = read_fabric_mod_json(nzf)
                 if meta:
                     nid = str(meta.get("id", "")).strip()
@@ -448,6 +477,11 @@ def audit_mods_dir(
     for jar in jars:
         try:
             with zipfile.ZipFile(jar, "r") as zf:
+                resource_error = _validate_zip_resource_limits(zf)
+                if resource_error:
+                    errors += 1
+                    messages.append(f"[ERROR] {jar.name}: archive rejected ({resource_error})")
+                    continue
                 meta = read_fabric_mod_json(zf)
                 if meta is None:
                     warnings += 1
@@ -520,7 +554,10 @@ def audit_mods_dir(
                 if intermediary_symbols:
                     missing: set[str] = set()
                     for member in class_names:
-                        for entry in extract_class_utf8_strings(zf.read(member)):
+                        member_info = zf.getinfo(member)
+                        if member_info.file_size > MAX_JAR_ENTRY_BYTES:
+                            continue
+                        for entry in extract_class_utf8_strings(zf.read(member_info)):
                             if "_" not in entry:
                                 continue
                             for sym in SYMBOL_RE.findall(entry):

@@ -61,6 +61,18 @@ class TestManifestsAndDocs(unittest.TestCase):
             self.assertIn(f"name: {name}\n", text)
             self.assertIn("description:", text)
 
+    def test_fabcrash_command_documents_session_controls_and_status_output(self) -> None:
+        command = (ROOT / "commands" / "fabcrash.md").read_text(encoding="utf-8")
+        skill = (ROOT / "skills" / "fabcrash" / "SKILL.md").read_text(encoding="utf-8")
+
+        self.assertIn("`off`", command)
+        self.assertIn("`status`", command)
+        self.assertIn("rest of the session", command)
+        self.assertIn("installed plugin version", skill)
+        self.assertIn("✔️", skill)
+        self.assertIn("⚠️", skill)
+        self.assertIn("Do not make background network requests", skill)
+
 
 if __name__ == "__main__":
     unittest.main()

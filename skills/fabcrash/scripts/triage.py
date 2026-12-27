@@ -68,8 +68,14 @@ def _detect_versions_from_logs(logs: list[Path], max_lines: int = 500) -> dict[s
 
 def _capture_json(fn: Callable[[Iterable[str] | None], int], argv: list[str]) -> dict[str, object]:
     buf = io.StringIO()
-    with redirect_stdout(buf):
-        rc = fn(argv)
+    try:
+        with redirect_stdout(buf):
+            rc = fn(argv)
+    except Exception as exc:
+        return {
+            "error": f"{type(exc).__name__}: {exc}",
+            "exit_code": 1,
+        }
     raw = buf.getvalue().strip()
     try:
         data = json.loads(raw) if raw else {}
@@ -109,10 +115,24 @@ def _find_logs(roots: list[Path]) -> list[Path]:
                     found.append(cand)
         crash_dir = base / "crash-reports"
         if crash_dir.is_dir():
-            crashes = sorted(crash_dir.glob("*.txt"), key=lambda p: p.stat().st_mtime, reverse=True)
+            try:
+                crashes = sorted(
+                    (p for p in crash_dir.glob("*.txt") if p.is_file()),
+                    key=lambda p: p.stat().st_mtime,
+                    reverse=True,
+                )
+            except OSError:
+                crashes = []
             if crashes and crashes[0] not in found:
                 found.append(crashes[0])
-        hs_errs = sorted(base.glob("hs_err_pid*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
+        try:
+            hs_errs = sorted(
+                (p for p in base.glob("hs_err_pid*.log") if p.is_file()),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+        except OSError:
+            hs_errs = []
         if hs_errs and hs_errs[0] not in found:
             found.append(hs_errs[0])
     return found
