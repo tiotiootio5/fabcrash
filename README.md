@@ -4,14 +4,13 @@ Universal Minecraft Fabric modpack troubleshooting, auditing, and maintenance pl
 
 ## What It Includes
 
-- **Crash & conflict workflow** (`SKILL.md` + `rules/AGENTS.md`): classifies Fabric dependency errors, API mismatches, Mixin failures, native `hs_err_pid` GPU crashes, and hidden silent exits.
-- **Versioned crash ledger** (`references/crash-ledger-template.md`): structured `crashes.md` template by MC version, Fabric Loader, mod version, scope, root cause, fix, and log evidence.
+- **Crash & conflict workflow** (`SKILL.md` + `rules/AGENTS.md`): classifies Fabric dependency errors, API mismatches, Mixin failures, native `hs_err_pid` GPU crashes, and silent/truncated exits.
+- **Optional crash ledger** (`references/crash-ledger-template.md`): structured `crashes.md` template (used only if `crashes.md` exists or you ask to log crashes).
 - **Python 3 stdlib scripts** (`skills/fabric-modpack-helper/scripts/`, zero external dependencies):
-  - `audit_mods.py` — detects duplicate mod IDs, declared `breaks`/`conflicts`, and optional missing `intermediary` bytecode symbols.
-  - `verify_configs.py` — checks UTF-8 No-BOM, valid JSON, zero trailing blank lines, and multi-line TOML formatting.
-  - `minify_json.py` — optional; minifies `.json` files to single-line UTF-8 No-BOM with zero trailing newline only when explicitly requested (configs stay unminified/full by default).
-  - `check_mrpack.py` — validates `.mrpack` `modrinth.index.json` `fileSize`, `sha1`, and `sha512` fields.
-  - `verify_lang.py` — checks locale JSON files against `en_us.json` for missing/extra keys.
+  - `diagnose.py` — classifies `latest.log`, `crash-reports/`, and `hs_err_pid*.log`.
+  - `mods.py` — detects duplicate mod IDs, declared `breaks`/`conflicts`, and optional missing `intermediary` bytecode symbols.
+  - `config.py` — validates UTF-8 No-BOM, JSON syntax, and multi-line TOML (`check`), formats readable JSON (`format`), or compacts JSON only when explicitly requested (`compact`).
+  - `mrpack.py` — validates `.mrpack` `modrinth.index.json` `fileSize`, `sha1`, and `sha512` fields.
 - **Cross-platform manifests**:
   - `plugin.json` (Antigravity)
   - `.claude-plugin/plugin.json` & `.claude-plugin/marketplace.json` (Claude Code)

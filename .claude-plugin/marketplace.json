@@ -7,7 +7,7 @@
     {
       "name": "fabric-modpack-helper",
       "source": "./",
-      "description": "Diagnose Minecraft Fabric modpack crashes, audit mod conflicts and intermediary compatibility, verify config/lang/mrpack hygiene, and maintain a versioned crash ledger."
+      "description": "Diagnose Minecraft Fabric modpack crashes, audit mod conflicts and intermediary compatibility, validate configs and .mrpack archives, and track optional crash history."
     }
   ]
 }
