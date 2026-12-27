@@ -4,7 +4,8 @@ Universal Minecraft Fabric modpack troubleshooting, auditing, and maintenance pl
 
 ## What It Includes
 
-- **Crash & conflict workflow** (`SKILL.md` + `rules/AGENTS.md`): classifies Fabric dependency errors, API mismatches, Mixin failures, native `hs_err_pid` GPU crashes, and silent/truncated exits.
+- **Crash & conflict workflow** (`skills/fabric-modpack-helper/SKILL.md` + `rules/AGENTS.md`): classifies Fabric dependency errors, API mismatches, Mixin failures, native `hs_err_pid` GPU crashes, and silent/truncated exits.
+- **Built-in research skill** (`skills/search-fabric/SKILL.md`): gathers upstream crash info, GitHub Issues, Modrinth/CurseForge compatibility, and changelogs using the host agent's native web search/fetch tools (no API keys or extra dependencies).
 - **Optional crash ledger** (`references/crash-ledger-template.md`): structured `crashes.md` template (used only if `crashes.md` exists or you ask to log crashes).
 - **Python 3 stdlib scripts** (`skills/fabric-modpack-helper/scripts/`, zero external dependencies):
   - `diagnose.py` — classifies `latest.log`, `crash-reports/`, and `hs_err_pid*.log`.
@@ -36,23 +37,23 @@ cp -R plugin.json rules skills ~/.gemini/config/plugins/fabric-modpack-helper/
 /plugin install fabric-modpack-helper@fabric-modpack-helper-marketplace
 ```
 
-**Or as a standalone skill:**
+**Or as standalone skills:**
 
 ```bash
 mkdir -p ~/.claude/skills
-cp -R skills/fabric-modpack-helper ~/.claude/skills/fabric-modpack-helper
+cp -R skills/fabric-modpack-helper skills/search-fabric ~/.claude/skills/
 ```
 
 ### Codex
 
-**As a skill (recommended):**
+**As skills (recommended):**
 
 ```bash
 mkdir -p ~/.agents/skills
-cp -R skills/fabric-modpack-helper ~/.agents/skills/fabric-modpack-helper
+cp -R skills/fabric-modpack-helper skills/search-fabric ~/.agents/skills/
 ```
 
-For legacy Codex setups, copy into `~/.codex/skills/fabric-modpack-helper` instead (do **not** install into both `~/.agents/skills/` and `~/.codex/skills/` at the same time to avoid duplicate entries).
+For legacy Codex setups, copy into `~/.codex/skills/` instead (do **not** install into both `~/.agents/skills/` and `~/.codex/skills/` at the same time to avoid duplicate entries).
 
 For Codex plugin bundles, `.codex-plugin/plugin.json` is included at the repository root and points to `./skills`.
 

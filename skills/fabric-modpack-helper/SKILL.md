@@ -17,6 +17,8 @@ Run `scripts/diagnose.py <log_or_dir>` when logs are available, then classify ev
 4. **Native / GPU Crashes (`hs_err_pid*.log`):** JVM `SIGSEGV` or `EXCEPTION_ACCESS_VIOLATION` inside native libraries (`libGL`, `libvulkan`, `nvoglv64`, `atio6axx`, `igxelpicd64`, `libglfw`, `libopenal`). Treat as **Hardware-specific** unless reproducible across drivers/GPUs.
 5. **Silent / Truncated Exits:** Process exits with no crash report or truncated `latest.log` — check JVM exit codes, launcher logs, OOM kills, native crashes, or background threads that may mask the real Java exception.
 
+After local classification, use the bundled **`search-fabric`** skill (`skills/search-fabric/SKILL.md`) to search for all relevant upstream context — exact error signatures, Mixin targets, GitHub Issues/PRs, Modrinth/CurseForge version compatibility, and changelogs — before proposing a fix.
+
 ## 2. Optional Crash Ledger
 
 If `crashes.md` already exists in the project or the user explicitly asks to log resolved issues, record an entry using [references/crash-ledger-template.md](references/crash-ledger-template.md) with:
