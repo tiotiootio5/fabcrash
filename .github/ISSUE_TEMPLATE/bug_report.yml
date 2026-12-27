@@ -17,6 +17,13 @@ body:
       required: true
 
   - type: input
+    id: other_platform
+    attributes:
+      label: If "Other", which platform?
+      description: Specify the tool or agent if you selected Other above.
+      placeholder: "e.g. OpenCode, Cursor, Windsurf, Copilot, etc."
+
+  - type: input
     id: mc_version
     attributes:
       label: Minecraft & Fabric Version (if relevant)

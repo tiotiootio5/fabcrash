@@ -12,8 +12,16 @@ body:
         - Antigravity
         - Claude Code
         - Codex
+        - Other
     validations:
       required: true
+
+  - type: input
+    id: other_platform
+    attributes:
+      label: If "Other", which platform?
+      description: Specify the tool or agent if you selected Other above.
+      placeholder: "e.g. OpenCode, Cursor, Windsurf, Copilot, etc."
 
   - type: textarea
     id: problem
