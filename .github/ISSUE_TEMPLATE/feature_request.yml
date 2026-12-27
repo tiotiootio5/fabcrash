@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest an improvement or new feature for fabric-modpack-helper
+description: Suggest an improvement or new feature for the fabric-modpack-helper plugin
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
@@ -7,6 +7,7 @@ body:
     id: platform
     attributes:
       label: Target Platform
+      description: If you select Other, mention the tool name in the description below (e.g. OpenCode, Cursor, Windsurf).
       options:
         - All platforms
         - Antigravity
@@ -16,18 +17,11 @@ body:
     validations:
       required: true
 
-  - type: input
-    id: other_platform
-    attributes:
-      label: If "Other", which platform?
-      description: Specify the tool or agent if you selected Other above.
-      placeholder: "e.g. OpenCode, Cursor, Windsurf, Copilot, etc."
-
   - type: textarea
     id: problem
     attributes:
       label: Problem or Use Case
-      description: What problem does this solve for Fabric modpack creators or players?
+      description: What problem with the plugin does this solve?
     validations:
       required: true
 
@@ -35,6 +29,6 @@ body:
     id: proposal
     attributes:
       label: Proposed Solution
-      description: Describe what you would like to add or change.
+      description: Describe what you would like to add or change in the plugin.
     validations:
       required: true

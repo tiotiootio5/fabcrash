@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a problem with fabric-modpack-helper or search-fabric
+description: Report a bug or error in the fabric-modpack-helper plugin itself
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -7,7 +7,7 @@ body:
     id: platform
     attributes:
       label: Platform
-      description: Which AI agent platform are you using?
+      description: Which AI agent platform are you using? If you select Other, mention the tool name in the description below (e.g. OpenCode, Cursor, Windsurf).
       options:
         - Antigravity
         - Claude Code
@@ -16,25 +16,28 @@ body:
     validations:
       required: true
 
-  - type: input
-    id: other_platform
+  - type: dropdown
+    id: component
     attributes:
-      label: If "Other", which platform?
-      description: Specify the tool or agent if you selected Other above.
-      placeholder: "e.g. OpenCode, Cursor, Windsurf, Copilot, etc."
-
-  - type: input
-    id: mc_version
-    attributes:
-      label: Minecraft & Fabric Version (if relevant)
-      placeholder: "e.g. Minecraft 1.21.1, Fabric Loader 0.16.10"
+      label: Plugin Component
+      description: Which part of the plugin has the issue?
+      options:
+        - Manifest / Installation (plugin.json, .claude-plugin, .codex-plugin)
+        - Rules / Instructions (AGENTS.md, SKILL.md)
+        - search-fabric skill
+        - scripts/audit_mods.py
+        - scripts/check_mrpack.py
+        - scripts/parse_log.py
+        - Other
+    validations:
+      required: true
 
   - type: textarea
     id: description
     attributes:
       label: What happened?
-      description: Describe the issue clearly.
-      placeholder: "Explain what went wrong and what you expected instead."
+      description: Describe the plugin error or unexpected behavior and what you expected instead.
+      placeholder: "e.g. Plugin failed to load, skill did not trigger, or script raised an exception."
     validations:
       required: true
 
@@ -42,15 +45,15 @@ body:
     id: reproduce
     attributes:
       label: Steps to Reproduce
-      description: How can this issue be reproduced?
+      description: How can this plugin issue be reproduced?
       value: |
-        1. Install method (plugin / manual skill copy)
+        1. Install method (marketplace / manual copy)
         2. Command or prompt used
-        3. Output or error observed
+        3. Actual error or behavior
 
   - type: textarea
     id: logs
     attributes:
-      label: Logs / Error Output
-      description: Paste any relevant terminal output, script error, or screenshot link.
+      label: Error Output / Logs
+      description: Paste any plugin load error, Python traceback, or relevant output.
       render: shell
