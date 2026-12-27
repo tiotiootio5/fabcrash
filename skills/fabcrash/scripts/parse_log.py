@@ -77,6 +77,9 @@ NATIVE_CRASH_CONTEXT_RE = re.compile(
 SHUTDOWN_MARKERS = ("Stopping!", "Client shutdown", "Saved screenshot", "Sound engine stopped")
 TIMESTAMP_PREFIX_RE = re.compile(r"^\[\d{2}:\d{2}:\d{2}\]\s*")
 HIGH_PRIORITY_CATS = {"DEPENDENCY_ERROR", "MIXIN_FAILURE", "API_MISMATCH", "NATIVE_JVM_CRASH", "OUT_OF_MEMORY"}
+WARN_ERROR_LOADING_CLASS_RE = re.compile(r"\bWARN\b.*Error loading class.*ClassNotFoundException")
+OSHI_GROUP_PROCESSOR_RE = re.compile(r"Failed retrieving info for group processor")
+STACK_TRACE_LINE_RE = re.compile(r"^\s*(?:at\s+|Caused by:|\.\.\.\s+\d+\s+more)")
 
 
 def _configure_stdio() -> None:
@@ -97,6 +100,8 @@ def normalize_for_dedup(line: str) -> str:
 
 
 def classify_line(line: str, is_hs_err: bool = False) -> str | None:
+    if WARN_ERROR_LOADING_CLASS_RE.search(line):
+        return None
     for category, pattern in CATEGORY_PATTERNS:
         if pattern.search(line):
             return category
@@ -131,7 +136,9 @@ def parse_log_file(
     total_lines = 0
     omitted_hits = 0
     last_line = ""
+    last_non_empty_line = ""
     saw_normal_shutdown = False
+    oshi_pending = 0
 
     # Cap internal buffers generously to protect memory on huge logs while
     # still preserving high-priority hits even after thousands of noise ERRORs.
@@ -143,12 +150,25 @@ def parse_log_file(
             total_lines = lineno
             line = raw_line.rstrip("\r\n")
             last_line = line
+            if line.strip():
+                last_non_empty_line = line
             if any(m in line for m in SHUTDOWN_MARKERS):
                 saw_normal_shutdown = True
             if tail > 0:
                 tail_buf.append((lineno, line))
 
+            if OSHI_GROUP_PROCESSOR_RE.search(line):
+                oshi_pending = 2
+
             cat = classify_line(line, is_hs_err=is_hs_err)
+            if (
+                cat == "API_MISMATCH"
+                and "IncompatibleClassChangeError" in line
+                and (oshi_pending > 0 or "oshi" in line.lower())
+            ):
+                cat = "NON_FATAL"
+                oshi_pending = 0
+
             if cat is not None:
                 category_counts[cat] += 1
                 norm = normalize_for_dedup(line)
@@ -177,17 +197,23 @@ def parse_log_file(
                         else:
                             omitted_hits += 1
             elif chain_remaining > 0 and line.strip():
-                if high_cap == 0 or len(high_hits) < high_cap:
-                    if lineno not in included_lines:
-                        high_hits.append((lineno, "CHAIN", line))
-                        included_lines.add(lineno)
-                chain_remaining -= 1
+                if STACK_TRACE_LINE_RE.match(line):
+                    if high_cap == 0 or len(high_hits) < high_cap:
+                        if lineno not in included_lines:
+                            high_hits.append((lineno, "CHAIN", line))
+                            included_lines.add(lineno)
+                    chain_remaining -= 1
+                else:
+                    chain_remaining = 0
             elif post_context_remaining > 0:
                 if high_cap == 0 or len(high_hits) < high_cap:
                     if lineno not in included_lines:
                         high_hits.append((lineno, "CTX", line))
                         included_lines.add(lineno)
                 post_context_remaining -= 1
+
+            if oshi_pending > 0 and not OSHI_GROUP_PROCESSOR_RE.search(line):
+                oshi_pending -= 1
 
             if context_lines > 0:
                 prev_buf.append((lineno, line))
@@ -217,8 +243,13 @@ def parse_log_file(
         category_counts["NATIVE_JVM_CRASH"] = 1
 
     strong_categories = {
-        c for c in category_counts if c != "ERROR_LINE"
+        c for c in category_counts if c in HIGH_PRIORITY_CATS
     }
+    normal_shutdown = (
+        "Stopping!" in last_non_empty_line
+        and not strong_categories
+        and not is_hs_err
+    )
     possible_silent_exit = (
         log_path.name in ("latest.log", "latestlog.txt", "launcher_log.txt")
         and total_lines > 0
@@ -236,6 +267,7 @@ def parse_log_file(
         "omitted_hits": omitted_hits,
         "tail": list(tail_buf),
         "is_hs_err": is_hs_err,
+        "normal_shutdown": normal_shutdown,
         "possible_silent_exit": possible_silent_exit,
     }
 
@@ -267,12 +299,21 @@ def build_assessment(result: dict) -> dict[str, list[str]]:
         confirmed.append(f"Out-of-memory signatures detected ({counts['OUT_OF_MEMORY']}).")
         probable.append("Insufficient heap/native memory allocation or memory leak.")
 
-    if "ERROR_LINE" in counts:
-        if probable:
-            contributing.append(f"Additional ERROR/FATAL/Caused-by lines present ({counts['ERROR_LINE']}); check chain order.")
-        else:
-            confirmed.append(f"ERROR/FATAL/exception lines present ({counts['ERROR_LINE']}).")
-            unknown.append("No high-confidence Fabric failure signature matched; inspect selected lines and tail manually.")
+    if result.get("normal_shutdown"):
+        confirmed.append("Game exited normally (log ended with 'Stopping!' and no crash signatures).")
+        if "NON_FATAL" in counts:
+            contributing.append(f"Non-fatal warnings/errors detected ({counts['NON_FATAL']}).")
+        if "ERROR_LINE" in counts:
+            contributing.append(f"Other ERROR/FATAL/exception lines present ({counts['ERROR_LINE']}) are non-fatal (game exited normally).")
+    else:
+        if "NON_FATAL" in counts:
+            contributing.append(f"Non-fatal warnings/errors detected ({counts['NON_FATAL']}).")
+        if "ERROR_LINE" in counts:
+            if probable:
+                contributing.append(f"Additional ERROR/FATAL/Caused-by lines present ({counts['ERROR_LINE']}); check chain order.")
+            else:
+                confirmed.append(f"ERROR/FATAL/exception lines present ({counts['ERROR_LINE']}).")
+                unknown.append("No high-confidence Fabric failure signature matched; inspect selected lines and tail manually.")
 
     if result["possible_silent_exit"]:
         contributing.append("Log ended without a normal shutdown marker (possible silent exit, truncated log, OOM kill, or native crash).")
@@ -387,6 +428,7 @@ def main(argv: Iterable[str] | None = None) -> int:
             "matched_lines": total_matches,
             "category_counts": result["category_counts"],
             "is_hs_err": result["is_hs_err"],
+            "normal_shutdown": result["normal_shutdown"],
             "possible_silent_exit": result["possible_silent_exit"],
             "assessment": assessment,
             "selected": [

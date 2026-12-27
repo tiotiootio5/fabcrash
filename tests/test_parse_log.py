@@ -158,6 +158,70 @@ class TestParseLog(unittest.TestCase):
         res = parse_log.parse_log_file(log, tail=0)
         self.assertFalse(res["possible_silent_exit"])
 
+    def test_warn_error_loading_class_not_api_mismatch(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "[12:00:01] [main/WARN]: Error loading class: com/example/optional/CompatTarget "
+            "(java.lang.ClassNotFoundException: com.example.optional.CompatTarget)\n"
+            "[12:00:02] [main/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log)
+        self.assertNotIn("API_MISMATCH", res["category_counts"])
+
+    def test_oshi_incompatible_class_change_error_is_non_fatal(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "[12:00:01] [Render thread/WARN]: Failed retrieving info for group processor\n"
+            "java.lang.IncompatibleClassChangeError: Found interface oshi.hardware.CentralProcessor, but class was expected\n"
+            "    at oshi.hardware.platform.linux.LinuxCentralProcessor.queryProcessorId(LinuxCentralProcessor.java:100)\n"
+            "[12:00:05] [Render thread/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log)
+        self.assertNotIn("API_MISMATCH", res["category_counts"])
+        self.assertIn("NON_FATAL", res["category_counts"])
+        self.assertTrue(any(tag == "NON_FATAL" for _, tag, _ in res["selected"]))
+
+    def test_stopping_without_crash_assessed_as_normal_exit(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "[12:00:01] [Render thread/ERROR]: Minor texture pack error\n"
+            "[12:00:02] [Render thread/WARN]: Failed retrieving info for group processor\n"
+            "java.lang.IncompatibleClassChangeError: oshi mismatch\n"
+            "[12:00:05] [Render thread/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log)
+        self.assertFalse(res["possible_silent_exit"])
+        self.assertTrue(res["normal_shutdown"])
+        assessment = parse_log.build_assessment(res)
+        self.assertTrue(
+            any("exited normally" in s.lower() or "ditutup normal" in s.lower() for s in assessment["confirmed"]),
+            assessment,
+        )
+        self.assertTrue(
+            any("non-fatal" in s.lower() for s in assessment["contributing"]),
+            assessment,
+        )
+        self.assertFalse(
+            any("ERROR/FATAL/exception lines present" in s for s in assessment["confirmed"]),
+            assessment,
+        )
+
+    def test_chain_only_collects_stack_trace_not_warn(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "Caused by: java.lang.NoSuchMethodError: net.minecraft.class_123.method_456\n"
+            "    at com.example.ModA.init(ModA.java:10)\n"
+            "[12:00:02] [main/WARN]: Unrelated warning after stack trace\n"
+            "    at com.example.ModB.after(ModB.java:20)\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log, context_lines=0)
+        chain_lines = [line for _, tag, line in res["selected"] if tag == "CHAIN"]
+        self.assertEqual(chain_lines, ["    at com.example.ModA.init(ModA.java:10)"])
+
 
 if __name__ == "__main__":
     unittest.main()

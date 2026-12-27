@@ -63,3 +63,5 @@ python3 skills/fabcrash/scripts/triage.py [workspace_dir] [--mc-version X.Y.Z] [
 - **PojavLauncher (Android)** ([official repo](https://github.com/PojavLauncherTeam/PojavLauncher/issues/2406)):
   - Android 10+: `/storage/emulated/0/Android/data/net.kdt.pojavlaunch/files/` (log: `latestlog.txt`, game: `.minecraft/`)
   - Android 9 and below: `/storage/emulated/0/games/PojavLauncher/` (log: `latestlog.txt`, game: `.minecraft/`)
+- **Zalith Launcher (Android):**
+  - Android 10+: `/storage/emulated/0/Android/data/com.movtery.zalithlauncher.v2/files/.minecraft`
