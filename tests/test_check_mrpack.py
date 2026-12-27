@@ -152,6 +152,13 @@ class TestCheckMrpack(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertTrue(any("unofficial-mirror.example.com" in w for w in warnings), warnings)
 
+    def test_env_list_and_object_are_validation_errors(self) -> None:
+        idx = valid_index()
+        idx["files"][0]["env"] = {"client": ["required"], "server": {"mode": "optional"}}
+        errors, _ = check_mrpack.validate_index(idx)
+        self.assertTrue(any("env.client" in e for e in errors), errors)
+        self.assertTrue(any("env.server" in e for e in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()

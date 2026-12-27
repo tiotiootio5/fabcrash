@@ -164,7 +164,7 @@ def validate_index(index: object) -> tuple[list[str], list[str]]:
                 errors.append(f"{label}: 'env' must be a JSON object")
             else:
                 for side in ("client", "server"):
-                    if side in env and env[side] not in VALID_ENV_VALUES:
+                    if side in env and (not isinstance(env[side], str) or env[side] not in VALID_ENV_VALUES):
                         errors.append(
                             f"{label}: env.{side} must be one of {sorted(VALID_ENV_VALUES)} "
                             f"(got {env[side]!r})"

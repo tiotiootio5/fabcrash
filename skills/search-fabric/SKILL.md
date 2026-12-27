@@ -1,6 +1,6 @@
 ---
 name: search-fabric
-description: Automatic research brain for Minecraft Fabric crashes, conflicts, and compatibility. Activates automatically whenever fabcrash investigates a crash, error, Mixin failure, dependency mismatch, hs_err_pid dump, or version question — without requiring a user command. Relentlessly searches official and community sources until a verified answer is found or all reasonable leads are exhausted.
+description: Automatic research brain for Minecraft Fabric crashes, conflicts, and compatibility. Activates automatically whenever fabcrash investigates a crash, error, Mixin failure, dependency mismatch, hs_err_pid dump, or version question — without requiring a user command. Searches official and community sources within the search budget until a verified answer is found or the budget is exhausted.
 ---
 
 # search-fabric (Auto-Research Brain)
@@ -11,7 +11,7 @@ Uses the host agent's native web search/fetch tools (no API keys or extra packag
 
 ## Automatic Escalation Loop
 
-Never stop after a single failed query. Escalate through these tiers until you find a verified root cause/fix:
+Escalate through these tiers within the search budget (at most 5 web searches and 3 repository file fetches) until you find a verified root cause/fix:
 
 1. **Extract Exact Identifiers First:**
    - MC version, Fabric Loader version, exception class + failing method/class/mixin target, suspected mod ID/version, or native library/driver name (`hs_err_pid`).
