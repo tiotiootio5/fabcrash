@@ -56,3 +56,7 @@ cp -R skills/fabric-modpack-helper ~/.agents/skills/fabric-modpack-helper
 For legacy Codex setups, copy into `~/.codex/skills/fabric-modpack-helper` instead (do **not** install into both `~/.agents/skills/` and `~/.codex/skills/` at the same time to avoid duplicate entries).
 
 For Codex plugin bundles, `.codex-plugin/plugin.json` is included at the repository root and points to `./skills`.
+
+## License
+
+All Rights Reserved — Copyright (c) 2026 `tiotiootio5`. See [LICENSE](LICENSE). Personal installation and use are permitted; copying, modifying, or redistributing is prohibited without prior written permission.

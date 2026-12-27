@@ -11,5 +11,6 @@
     "modpack",
     "crash-diagnosis",
     "mrpack"
-  ]
+  ],
+  "license": "LicenseRef-All-Rights-Reserved"
 }
