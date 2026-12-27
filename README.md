@@ -9,7 +9,7 @@ Universal Minecraft Fabric modpack troubleshooting, auditing, and maintenance pl
 - **Python 3 stdlib scripts** (`skills/fabric-modpack-helper/scripts/`, zero external dependencies):
   - `audit_mods.py` — detects duplicate mod IDs, declared `breaks`/`conflicts`, and optional missing `intermediary` bytecode symbols.
   - `verify_configs.py` — checks UTF-8 No-BOM, valid JSON, zero trailing blank lines, and multi-line TOML formatting.
-  - `minify_json.py` — minifies `.json` files to single-line UTF-8 No-BOM with zero trailing newline.
+  - `minify_json.py` — optional; minifies `.json` files to single-line UTF-8 No-BOM with zero trailing newline only when explicitly requested (configs stay unminified/full by default).
   - `check_mrpack.py` — validates `.mrpack` `modrinth.index.json` `fileSize`, `sha1`, and `sha512` fields.
   - `verify_lang.py` — checks locale JSON files against `en_us.json` for missing/extra keys.
 - **Cross-platform manifests**:

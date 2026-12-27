@@ -39,7 +39,7 @@ Whenever a crash or mod conflict is solved, record an entry in `crashes.md` (cre
 ## 4. Config & Pack Hygiene
 
 - **Encoding & EOF:** All text configs, JSON, TOML, and Markdown files must be **UTF-8 without BOM** with **zero trailing blank lines at EOF**.
-- **JSON / JSON5:** Must parse cleanly. Use `scripts/minify_json.py` only on `.json` files when single-line output is desired (UTF-8 No-BOM, zero trailing newline).
+- **JSON / JSON5:** Must parse cleanly. **By default, do NOT minify** — keep configs in normal, readable pretty-printed multi-line formatting. Only run `scripts/minify_json.py` on `.json` files when the **user explicitly requests** minified/single-line output (UTF-8 No-BOM, zero trailing newline). If the user does not specify a preference, always follow this plugin default.
 - **TOML:** Keep `.toml` files **multi-line**. Never minify TOML onto a single line.
 - **Config verification:** Run `scripts/verify_configs.py <config_dir>` to validate encoding, JSON syntax, EOF cleanliness, and multi-line TOML formatting.
 - **Modrinth `.mrpack` validation:** Run `scripts/check_mrpack.py <pack.mrpack>` to verify every `files[]` entry in `modrinth.index.json` has a valid `fileSize`, `hashes.sha1`, and `hashes.sha512`.
@@ -52,7 +52,7 @@ All scripts use Python 3 stdlib only (no external packages, no network calls):
 
 - `scripts/audit_mods.py <mods_dir> [--intermediary <jar>]` — duplicate mod IDs, `breaks`/`conflicts`, and optional intermediary symbol audit.
 - `scripts/verify_configs.py <path> [...]` — UTF-8 No-BOM, JSON validity, zero trailing blank lines, and multi-line TOML check.
-- `scripts/minify_json.py <path> [...] [--check]` — minify `.json` files to single-line UTF-8 No-BOM with zero trailing newline.
+- `scripts/minify_json.py <path> [...] [--check]` — optional; minify `.json` files to single-line UTF-8 No-BOM with zero trailing newline **only when explicitly requested by the user**.
 - `scripts/check_mrpack.py <pack.mrpack|modrinth.index.json>` — validate `modrinth.index.json` `files[]` sizes and SHA-1/SHA-512 hashes.
 - `scripts/verify_lang.py <lang_dir> [--base en_us.json]` — compare locale JSON keys against `en_us.json`.
 - `references/crash-ledger-template.md` — blank `crashes.md` template table.
