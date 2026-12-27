@@ -1,10 +1,8 @@
 ---
-alwaysApply: true
+alwaysApply: false
 ---
 
-# fabcrash Rule (Auto-Trigger)
-
-> **Token Warning:** `alwaysApply: true` loads this rule into every turn and can drain extra tokens, especially in long chats or non-Minecraft projects. To save tokens, set `alwaysApply: false` and invoke `/fabcrash` manually when needed.
+# fabcrash Rule
 
 Activate and follow `skills/fabcrash/SKILL.md` whenever working on Minecraft Fabric modpacks, including:
 
@@ -12,3 +10,5 @@ Activate and follow `skills/fabcrash/SKILL.md` whenever working on Minecraft Fab
 - `latest.log`, `launcher_log.txt`, `crash-reports/`, `hs_err_pid*.log`
 - `.mrpack` archives, `modrinth.index.json`, or Packwiz (`pack.toml`, `index.toml`, `*.pw.toml`) files
 - `crashes.md` crash ledgers or Fabric mod update/compatibility tasks
+
+Default is `alwaysApply: false` to avoid draining tokens in unrelated chats. Users can run `/fabcrash auto` to enable auto-diagnosis mode for the current session (warn first that it uses extra tokens).

@@ -57,9 +57,11 @@ After installing the plugin, invoke `/fabcrash` directly inside **Claude Code**,
 /fabcrash mods/ --mc-version 1.21.1
 /fabcrash config/
 /fabcrash pack.mrpack
+/fabcrash auto
 ```
 
-The command routes to the matching read-only script (`parse_log.py`, `audit_mods.py`, `audit_configs.py`, or `check_mrpack.py`) with `--json` and returns confirmed evidence with exact line numbers.
+- Targeted commands (`/fabcrash latest.log`, `mods/`, `config/`, `pack.mrpack`) run only the matching read-only script with `--json`.
+- `/fabcrash auto` turns on auto-diagnosis for the current session: it scans whatever Fabric files exist in the workspace and checks future Fabric errors automatically (**token warning:** uses extra tokens in long sessions).
 
 ## Install
 
@@ -95,11 +97,11 @@ cp -R skills/fabcrash skills/search-fabric ~/.codex/skills/
 
 *(For newer Codex setups, you can use `~/.agents/skills/` instead. Avoid installing in both locations at once to prevent duplicate triggers.)*
 
-## Auto-Trigger & Token Warning
+## Token-Friendly Default & `/fabcrash auto`
 
-`rules/AGENTS.md` is set to `alwaysApply: true`, so `fabcrash` automatically triggers whenever you work on Minecraft Fabric files (`mods/`, `config/`, `options.txt`, `latest.log`, `hs_err_pid*.log`, `.mrpack`, or Packwiz files).
+`rules/AGENTS.md` stays `alwaysApply: false` by default, so `fabcrash` costs zero idle tokens in unrelated chats.
 
-> **Warning:** `alwaysApply: true` loads this rule on every turn and **can drain extra tokens**, especially in long sessions or unrelated projects. If you want zero idle token usage, change `alwaysApply: true` to `alwaysApply: false` in `rules/AGENTS.md` and run `/fabcrash` manually instead.
+> **Token Warning:** Running `/fabcrash auto` (or changing `alwaysApply` to `true`) enables automatic Fabric checks across the session and **can drain extra tokens**, especially in long chats. Use targeted commands like `/fabcrash latest.log` when you want the lowest token usage.
 
 All four scripts support `--json` for compact agent parsing.
 
