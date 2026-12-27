@@ -32,13 +32,14 @@ Activate whenever diagnosing a Fabric crash/conflict or checking mod compatibili
    - **CurseForge:** `site:curseforge.com "<mod name>" "<mc version>" fabric`
    - **Fabric / Minecraft Docs & Wiki:** `site:fabricmc.net` or official mod documentation
 
-3. **Verify Compatibility & Fixes:**
+3. **Verify Safe Sources & Compatibility:**
    - Confirm the target fix matches the user's **exact MC version** and **Fabric Loader** version.
+   - Only recommend files from official, safe sources (**Modrinth**, **CurseForge**, or official **GitHub Releases**). Avoid random mirror/repost sites.
    - Prefer the latest stable `release` over `beta`/`alpha` when recommending updates.
    - For native crashes (`hs_err_pid`), check driver version notes, Vulkan/OpenGL flags, or known upstream bug reports.
    - Do **not** guess fixes from unrelated MC versions or unverified forum threads.
 
-4. **Report Findings Cleanly:**
-   - Lead with the confirmed root cause and recommended fix.
-   - Cite exact source URLs, issue numbers, and mod/MC versions checked.
+4. **Plan & Ask Before Changing Files:**
+   - Present a short summary plan: confirmed root cause, candidate safe file/version, exact source URLs, issue numbers, and MC/mod versions checked.
+   - **Ask the user for permission first** before downloading, replacing, removing, or modifying any file.
    - If no confirmed upstream fix is found, clearly state what was searched and suggest the next isolation step (e.g. binary search / single-version rollback).

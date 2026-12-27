@@ -17,7 +17,11 @@ Run `scripts/diagnose.py <log_or_dir>` when logs are available, then classify ev
 4. **Native / GPU Crashes (`hs_err_pid*.log`):** JVM `SIGSEGV` or `EXCEPTION_ACCESS_VIOLATION` inside native libraries (`libGL`, `libvulkan`, `nvoglv64`, `atio6axx`, `igxelpicd64`, `libglfw`, `libopenal`). Treat as **Hardware-specific** unless reproducible across drivers/GPUs.
 5. **Silent / Truncated Exits:** Process exits with no crash report or truncated `latest.log` — check JVM exit codes, launcher logs, OOM kills, native crashes, or background threads that may mask the real Java exception.
 
-After local classification, use the bundled **`search-fabric`** skill (`skills/search-fabric/SKILL.md`) to search for all relevant upstream context — exact error signatures, Mixin targets, GitHub Issues/PRs, Modrinth/CurseForge version compatibility, and changelogs — before proposing a fix.
+After local classification, **follow a Plan → Research → Permission flow** before changing any files:
+
+- **Plan:** Write a short investigation plan listing suspected mod(s), exact error signature, and MC/Fabric Loader versions.
+- **Research (`search-fabric`):** Use `skills/search-fabric/SKILL.md` (web search/fetch) to gather all relevant upstream context — GitHub Issues/PRs, Modrinth/CurseForge pages, changelogs, and known safe versions.
+- **Safe files & user permission:** Only suggest verified, official sources (Modrinth, CurseForge, or official GitHub Releases). **Ask the user for permission first** before downloading, replacing, removing, or editing any mod jar or config file.
 
 ## 2. Optional Crash Ledger
 
