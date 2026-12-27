@@ -44,4 +44,22 @@ When a crash is resolved, record it using `scripts/ledger.py` (which enforces th
 
 ## 5. Output Style
 
+### Terminal-style session status
+
+When `/fabcrash auto` is enabled, open with a compact terminal-style banner. Read the installed version from the plugin manifest; do not guess or claim it is the latest without checking an official release source.
+
+```text
+╭─ fabcrash v1.2.0 ─────────────────╮
+│ ✔️ Auto mode enabled for this chat │
+│ ℹ️ Watching Fabric-related context │
+│ ⚠️ Auto scans use extra tokens      │
+╰───────────────────────────────────╯
+```
+
+Keep auto mode active for the rest of the current session, until the user says `/fabcrash off`. `/fabcrash status` reports the current state. This is a session-only opt-in; never change `rules/AGENTS.md` to `alwaysApply: true` and never imply monitoring continues in future sessions. Do not poll or repeatedly scan local files: inspect only when the user provides or requests a target.
+
+Use the user's language for the short greeting and status. Apply status markers to the actual outcome: `✔️` completed/success, `⚠️` warning or unverified finding, `❌` failed/not completed, and `ℹ️` neutral information. Never mark a skipped, partial, or failed action as successful.
+
+Show the installed plugin version in the activation and status banners. If an official source confirms a newer release, announce both installed and latest versions and the verified release URL; otherwise say only which version is installed. Do not make background network requests just to check for updates.
+
 Answer first. Stay concise and factual. Cite exact filenames, mod versions, and line numbers. Never blame the last mod in a log without stack or mixin evidence.
