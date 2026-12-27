@@ -37,6 +37,11 @@ ALLOWED_HOSTS = frozenset({
 })
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+FALLBACK_HINT = (
+    "Modrinth/GitHub could not be reached cleanly; fall back to the host agent's "
+    "native web search/fetch tools."
+)
+FALLBACK_ERROR_CODES = frozenset({"TIMEOUT", "RATE_LIMITED", "UPSTREAM_BROKEN", "NOT_FOUND"})
 
 
 def _configure_stdio() -> None:
@@ -77,6 +82,38 @@ class _AllowlistRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def _extract_http_error_message(exc: urllib.error.HTTPError) -> str:
+    """Read and extract a concise upstream error message from an HTTPError body."""
+    try:
+        raw = exc.read(4096)
+    except Exception:
+        return ""
+    if not raw:
+        return ""
+    text = raw.decode("utf-8", errors="replace").strip()
+    if not text:
+        return ""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return text[:200]
+    if isinstance(data, dict):
+        parts: list[str] = []
+        msg = data.get("message")
+        if msg:
+            parts.append(str(msg))
+        errs = data.get("errors")
+        if isinstance(errs, list):
+            for err in errs[:2]:
+                if isinstance(err, dict) and err.get("message"):
+                    parts.append(str(err["message"]))
+                elif isinstance(err, str) and err:
+                    parts.append(err)
+        if parts:
+            return " | ".join(parts)
+    return text[:200]
+
+
 def _http_get_bytes(url: str, timeout: int = DEFAULT_TIMEOUT, accept: str = "application/json") -> bytes:
     _validate_url(url)
     req = urllib.request.Request(
@@ -95,11 +132,18 @@ def _http_get_bytes(url: str, timeout: int = DEFAULT_TIMEOUT, accept: str = "app
                 raw = raw[:MAX_RESPONSE_BYTES]
             return raw
     except urllib.error.HTTPError as exc:
+        detail = _extract_http_error_message(exc)
         if exc.code == 404:
-            raise ReachError("NOT_FOUND", f"Resource not found (HTTP 404): {url}", status=404) from exc
+            msg = f"Resource not found (HTTP 404): {detail}" if detail else f"Resource not found (HTTP 404): {url}"
+            raise ReachError("NOT_FOUND", msg, status=404) from exc
+        if exc.code == 422:
+            msg = f"Invalid query (HTTP 422): {detail}" if detail else f"Invalid query (HTTP 422): {url}"
+            raise ReachError("INVALID_QUERY", msg, status=422) from exc
         if exc.code in (403, 429):
-            raise ReachError("RATE_LIMITED", f"Rate limited or forbidden (HTTP {exc.code}): {url}", status=exc.code) from exc
-        raise ReachError("UPSTREAM_BROKEN", f"Upstream HTTP error {exc.code}: {exc.reason}", status=exc.code) from exc
+            msg = f"Rate limited or forbidden (HTTP {exc.code}): {detail}" if detail else f"Rate limited or forbidden (HTTP {exc.code}): {url}"
+            raise ReachError("RATE_LIMITED", msg, status=exc.code) from exc
+        msg = f"Upstream HTTP error {exc.code}: {detail or exc.reason}"
+        raise ReachError("UPSTREAM_BROKEN", msg, status=exc.code) from exc
     except (TimeoutError, socket.timeout) as exc:
         raise ReachError("TIMEOUT", f"Request timed out after {timeout}s: {url}") from exc
     except urllib.error.URLError as exc:
@@ -144,7 +188,7 @@ def _envelope(
 
 
 def _trim_envelope(payload: dict[str, object], max_chars: int) -> str:
-    out = json.dumps(payload, separators=(",", ":"))
+    out = json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
     if max_chars <= 0 or len(out) <= max_chars:
         return out
 
@@ -161,15 +205,15 @@ def _trim_envelope(payload: dict[str, object], max_chars: int) -> str:
             for field in ("content", "changelog", "description"):
                 val = item.get(field)
                 if isinstance(val, str) and len(val) > 200:
-                    while len(json.dumps(payload, separators=(",", ":"))) > max_chars and len(item[field]) > 120:
+                    while len(json.dumps(payload, separators=(",", ":"), ensure_ascii=True)) > max_chars and len(item[field]) > 120:
                         item[field] = item[field][: max(120, len(item[field]) // 2)]
         # Then drop trailing items until we fit.
-        while items and len(json.dumps(payload, separators=(",", ":"))) > max_chars:
+        while items and len(json.dumps(payload, separators=(",", ":"), ensure_ascii=True)) > max_chars:
             items.pop()
             if isinstance(meta, dict):
                 meta["omitted_items"] = int(meta.get("omitted_items", 0)) + 1
 
-    return json.dumps(payload, separators=(",", ":"))
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
 
 
 def _validate_repo(repo: str) -> str:
@@ -293,47 +337,104 @@ def cmd_modrinth_versions(
 
 def cmd_github_issues(repo: str, query: str, state: str, limit: int, timeout: int) -> dict[str, object]:
     safe_repo = _validate_repo(repo)
-    q_parts = [f"repo:{safe_repo}"]
-    if state in ("open", "closed"):
-        q_parts.append(f"is:{state}")
-    if query.strip():
-        q_parts.append(query.strip())
-    params = {
-        "q": " ".join(q_parts),
-        "per_page": str(max(1, min(limit, 20))),
-    }
-    url = f"https://api.github.com/search/issues?{urllib.parse.urlencode(params)}"
-    data = _http_get_json(url, timeout=timeout)
-    raw_items = data.get("items", []) if isinstance(data, dict) else []
-    items: list[dict[str, object]] = []
-    for it in raw_items if isinstance(raw_items, list) else []:
-        if not isinstance(it, dict):
+    eff_limit = max(1, min(limit, 20))
+    combined: list[dict[str, object]] = []
+    seen: set[tuple[bool, object]] = set()
+    partial_errors: list[dict[str, object]] = []
+    first_error: ReachError | None = None
+    succeeded = 0
+
+    for qualifier in ("is:issue", "is:pull-request"):
+        q_parts = [f"repo:{safe_repo}", qualifier]
+        if state in ("open", "closed"):
+            q_parts.append(f"is:{state}")
+        if query.strip():
+            q_parts.append(query.strip())
+        params = {
+            "q": " ".join(q_parts),
+            "per_page": str(eff_limit),
+            "sort": "updated",
+            "order": "desc",
+        }
+        url = f"https://api.github.com/search/issues?{urllib.parse.urlencode(params)}"
+        try:
+            data = _http_get_json(url, timeout=timeout)
+        except ReachError as exc:
+            if first_error is None:
+                first_error = exc
+            partial_errors.append({
+                "qualifier": qualifier,
+                "code": exc.code,
+                "message": exc.message,
+                "status": exc.status,
+            })
             continue
-        items.append({
-            "number": it.get("number"),
-            "title": str(it.get("title", "")),
-            "state": str(it.get("state", "")),
-            "is_pr": "pull_request" in it,
-            "comments": it.get("comments", 0),
-            "updated_at": str(it.get("updated_at", "")),
-            "url": str(it.get("html_url", "")),
-        })
+        succeeded += 1
+        raw_items = data.get("items", []) if isinstance(data, dict) else []
+        for it in raw_items if isinstance(raw_items, list) else []:
+            if not isinstance(it, dict):
+                continue
+            is_pr = "pull_request" in it or qualifier == "is:pull-request"
+            key = (is_pr, it.get("number"))
+            if key in seen:
+                continue
+            seen.add(key)
+            combined.append({
+                "number": it.get("number"),
+                "title": str(it.get("title", "")),
+                "state": str(it.get("state", "")),
+                "is_pr": is_pr,
+                "comments": it.get("comments", 0),
+                "updated_at": str(it.get("updated_at", "")),
+                "url": str(it.get("html_url", "")),
+            })
+
+    if succeeded == 0 and first_error is not None:
+        raise first_error
+
+    combined.sort(key=lambda item: str(item.get("updated_at", "")), reverse=True)
+    items = combined[:eff_limit]
+    meta: dict[str, object] = {
+        "repo": safe_repo,
+        "query": query.strip(),
+        "state": state,
+        "limit": eff_limit,
+    }
+    if partial_errors:
+        meta["partial_errors"] = partial_errors
+        meta["fallback"] = FALLBACK_HINT
     return _envelope(
         ok=True,
         channel="github",
         action="issues",
         backend="github_rest_api",
         items=items,
-        meta={"repo": safe_repo, "query": query.strip(), "state": state},
+        meta=meta,
     )
 
 
-def cmd_github_read(repo: str, path: str, ref: str, timeout: int) -> dict[str, object]:
+def _fetch_default_branch(repo: str, timeout: int) -> str:
+    url = f"https://api.github.com/repos/{repo}"
+    data = _http_get_json(url, timeout=timeout)
+    if not isinstance(data, dict):
+        raise ReachError("UPSTREAM_BROKEN", f"Unexpected repository metadata response for {repo}")
+    branch = data.get("default_branch")
+    if not isinstance(branch, str) or not branch.strip():
+        raise ReachError("UPSTREAM_BROKEN", f"Repository {repo} did not return a valid default_branch")
+    return branch.strip()
+
+
+def cmd_github_read(repo: str, path: str, ref: str | None, timeout: int) -> dict[str, object]:
     safe_repo = _validate_repo(repo)
     safe_path = _safe_rel_repo_path(path)
-    safe_ref = ref.strip() or "main"
+    if ref is None or not ref.strip():
+        safe_ref = _fetch_default_branch(safe_repo, timeout=timeout)
+        ref_source = "default_branch"
+    else:
+        safe_ref = ref.strip()
+        ref_source = "explicit"
     if any(ch in safe_ref for ch in ("..", "\\", " ", "\t", "\n")):
-        raise ReachError("BAD_INPUT", f"Invalid git ref {ref!r}")
+        raise ReachError("BAD_INPUT", f"Invalid git ref {safe_ref!r}")
     encoded_path = "/".join(urllib.parse.quote(part, safe="") for part in safe_path.split("/"))
     url = f"https://raw.githubusercontent.com/{safe_repo}/{urllib.parse.quote(safe_ref, safe='')}/{encoded_path}"
     raw = _http_get_bytes(url, timeout=timeout, accept="text/plain")
@@ -350,7 +451,7 @@ def cmd_github_read(repo: str, path: str, ref: str, timeout: int) -> dict[str, o
             "url": url,
             "content": text,
         }],
-        meta={"bytes": len(raw)},
+        meta={"bytes": len(raw), "ref_source": ref_source},
     )
 
 
@@ -374,13 +475,16 @@ def cmd_doctor(timeout: int) -> dict[str, object]:
                 "message": exc.message,
                 "endpoint": url,
             })
+    meta: dict[str, object] = {"allowed_hosts": sorted(ALLOWED_HOSTS)}
+    if not all_ok:
+        meta["fallback"] = FALLBACK_HINT
     return _envelope(
         ok=all_ok,
         channel="system",
         action="doctor",
         backend="stdlib_urllib",
         items=items,
-        meta={"allowed_hosts": sorted(ALLOWED_HOSTS)},
+        meta=meta,
     )
 
 
@@ -427,7 +531,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     p_gh_r = gh_sub.add_parser("read", help="Read a raw file from a public GitHub repo")
     p_gh_r.add_argument("repo", help="Repository in owner/repo format")
     p_gh_r.add_argument("path", help="Relative file path inside repo")
-    p_gh_r.add_argument("--ref", default="main", help="Branch, tag, or commit (default: main)")
+    p_gh_r.add_argument("--ref", default=None, help="Branch, tag, or commit (default: repository default_branch)")
 
     # doctor
     sub.add_parser("doctor", help="Check connectivity to Modrinth and GitHub public APIs")
@@ -451,13 +555,19 @@ def main(argv: Iterable[str] | None = None) -> int:
         else:
             raise ReachError("BAD_INPUT", f"Unsupported command: {channel} {action}")
     except ReachError as exc:
+        err_obj: dict[str, object] = {"code": exc.code, "message": exc.message, "status": exc.status}
+        err_meta: dict[str, object] = {}
+        if exc.code in FALLBACK_ERROR_CODES:
+            err_obj["fallback"] = FALLBACK_HINT
+            err_meta["fallback"] = FALLBACK_HINT
         err_payload = _envelope(
             ok=False,
             channel=channel,
             action=action,
             backend="stdlib_urllib",
             items=[],
-            error={"code": exc.code, "message": exc.message, "status": exc.status},
+            meta=err_meta or None,
+            error=err_obj,
         )
         print(_trim_envelope(err_payload, max(args.max_chars, 0)))
         return 1
