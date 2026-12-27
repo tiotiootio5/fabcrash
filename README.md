@@ -12,12 +12,16 @@ Universal Minecraft Fabric modpack troubleshooting, auditing, and maintenance pl
   - `minify_json.py` — minifies `.json` files to single-line UTF-8 No-BOM with zero trailing newline.
   - `check_mrpack.py` — validates `.mrpack` `modrinth.index.json` `fileSize`, `sha1`, and `sha512` fields.
   - `verify_lang.py` — checks locale JSON files against `en_us.json` for missing/extra keys.
+- **Cross-platform manifests**:
+  - `plugin.json` (Antigravity)
+  - `.claude-plugin/plugin.json` & `.claude-plugin/marketplace.json` (Claude Code)
+  - `.codex-plugin/plugin.json` (Codex)
 
 ## Installation
 
 ### Antigravity
 
-Copy this repository to `~/.gemini/config/plugins/fabric-modpack-helper/`:
+Copy the plugin files to `~/.gemini/config/plugins/fabric-modpack-helper/`:
 
 ```bash
 mkdir -p ~/.gemini/config/plugins/fabric-modpack-helper
@@ -26,7 +30,14 @@ cp -R plugin.json rules skills ~/.gemini/config/plugins/fabric-modpack-helper/
 
 ### Claude Code
 
-Copy the skill folder to `~/.claude/skills/fabric-modpack-helper/`:
+**As a plugin (recommended):**
+
+```text
+/plugin marketplace add tiotiootio5/plugin
+/plugin install fabric-modpack-helper@fabric-modpack-helper-marketplace
+```
+
+**Or as a standalone skill:**
 
 ```bash
 mkdir -p ~/.claude/skills
@@ -35,9 +46,13 @@ cp -R skills/fabric-modpack-helper ~/.claude/skills/fabric-modpack-helper
 
 ### Codex
 
-Copy the skill folder to `~/.codex/skills/fabric-modpack-helper/`:
+**As a skill (recommended):**
 
 ```bash
-mkdir -p ~/.codex/skills
-cp -R skills/fabric-modpack-helper ~/.codex/skills/fabric-modpack-helper
+mkdir -p ~/.agents/skills
+cp -R skills/fabric-modpack-helper ~/.agents/skills/fabric-modpack-helper
 ```
+
+For legacy Codex setups, copy into `~/.codex/skills/fabric-modpack-helper` instead (do **not** install into both `~/.agents/skills/` and `~/.codex/skills/` at the same time to avoid duplicate entries).
+
+For Codex plugin bundles, `.codex-plugin/plugin.json` is included at the repository root and points to `./skills`.

@@ -1,0 +1,13 @@
+{
+  "name": "fabric-modpack-helper-marketplace",
+  "owner": {
+    "name": "tiotiootio5"
+  },
+  "plugins": [
+    {
+      "name": "fabric-modpack-helper",
+      "source": "./",
+      "description": "Diagnose Minecraft Fabric modpack crashes, audit mod conflicts and intermediary compatibility, verify config/lang/mrpack hygiene, and maintain a versioned crash ledger."
+    }
+  ]
+}
