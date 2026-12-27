@@ -84,6 +84,66 @@ class TestTriage(unittest.TestCase):
         self.assertTrue(any(item["name"] == "latestlog.txt" for item in data["logs"]))
         self.assertIn("configs", data)
 
+    def test_spaces_and_non_ascii_paths_from_any_cwd(self) -> None:
+        import subprocess
+        import zipfile
+
+        pack_dir = self.tmp / "My Fabric Pack — 测试"
+        (pack_dir / "logs").mkdir(parents=True)
+        (pack_dir / "mods").mkdir()
+        (pack_dir / "config").mkdir()
+        (pack_dir / "logs" / "latest.log").write_text(
+            "[12:00:00] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.10\n"
+            "[12:00:01] [main/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        with zipfile.ZipFile(pack_dir / "mods" / "mod — 1.jar", "w") as zf:
+            zf.writestr("fabric.mod.json", json.dumps({"schemaVersion": 1, "id": "mod_one", "version": "1.0.0"}))
+        (pack_dir / "config" / "cfg — 1.json").write_text('{"ok": true}\n', encoding="utf-8")
+
+        triage_script = Path(__file__).resolve().parent.parent / "skills" / "fabcrash" / "scripts" / "triage.py"
+        r = subprocess.run(
+            [sys.executable, str(triage_script), str(pack_dir)],
+            cwd=str(self.tmp),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        data = json.loads(r.stdout)
+        self.assertTrue(data["found_any"])
+        self.assertEqual(data["mods"]["mods"], 1)
+        self.assertEqual(data["configs"]["audited"], 1)
+
+    def test_detects_mc_loader_java_from_log(self) -> None:
+        import zipfile
+
+        (self.tmp / "logs").mkdir()
+        (self.tmp / "mods").mkdir()
+        (self.tmp / "logs" / "latest.log").write_text(
+            "[12:00:00] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.10\n"
+            "[12:00:00] [main/INFO]: Loading 12 mods:\n"
+            "[12:00:00] [main/INFO]: \t- java 21\n"
+            "[12:00:01] [main/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        with zipfile.ZipFile(self.tmp / "mods" / "needs_java22.jar", "w") as zf:
+            zf.writestr(
+                "fabric.mod.json",
+                json.dumps({
+                    "schemaVersion": 1,
+                    "id": "needs_java22",
+                    "version": "1.0.0",
+                    "depends": {"minecraft": "1.21.1", "fabricloader": ">=0.16.0", "java": ">=22"},
+                }),
+            )
+
+        report = triage.run_triage(self.tmp)
+        self.assertEqual(report.get("detected"), {"mc_version": "1.21.1", "loader_version": "0.16.10", "java_version": "21"})
+        self.assertEqual(report["mods"]["errors"], 1)
+        self.assertTrue(any("[JAVA_INCOMPATIBLE]" in m for m in report["mods"]["messages"]))
+
 
 if __name__ == "__main__":
     unittest.main()

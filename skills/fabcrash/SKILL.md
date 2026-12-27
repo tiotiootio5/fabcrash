@@ -11,9 +11,9 @@ On **Windows**, use `py -3` or `python` instead of `python3`. Invoke scripts by 
 
 ## 1. Pick the Right Script First
 
-- **Full auto sweep:** `python3 <plugin>/skills/fabcrash/scripts/triage.py [dir] [--mc-version X.Y.Z]` (checks `.minecraft/`, `minecraft/`, and PojavLauncher `latestlog.txt`)
+- **Full auto sweep:** `python3 <plugin>/skills/fabcrash/scripts/triage.py [dir] [--mc-version X.Y.Z] [--loader-version X.Y.Z] [--java-version N]` (auto-detects MC, Loader, and Java versions from logs; checks `.minecraft/`, `minecraft/`, and PojavLauncher `latestlog.txt`)
 - **Crash / log:** `python3 <plugin>/skills/fabcrash/scripts/parse_log.py <file> --json` (use `--lines START-END` to drill down instead of reading the whole file)
-- **Mods folder:** `python3 <plugin>/skills/fabcrash/scripts/audit_mods.py <mods_dir> [--mc-version X.Y.Z] --errors-only --json`
+- **Mods folder:** `python3 <plugin>/skills/fabcrash/scripts/audit_mods.py <mods_dir> [--mc-version X.Y.Z] [--loader-version X.Y.Z] [--java-version N] --errors-only --json`
 - **Configs:** `python3 <plugin>/skills/fabcrash/scripts/audit_configs.py <path> --json` (`[UNSUPPORTED]` hidden by default; pass `--show-unsupported` only when needed)
 - **MRPACK:** `python3 <plugin>/skills/fabcrash/scripts/check_mrpack.py <pack.mrpack> --errors-only --json`
 - **Save resolved crash:** `python3 <plugin>/skills/fabcrash/scripts/ledger.py [crashes.md] --mc-version ... --loader ... --mod ... --scope Universal|Hardware --root-cause ... --fix ... --evidence ...`
@@ -21,17 +21,17 @@ On **Windows**, use `py -3` or `python` instead of `python3`. Invoke scripts by 
 ## 2. Classify the Failure
 
 1. **Dependency / Loader:** `Incompatible mods found`, `ModResolutionException`, missing dep, `breaks`/`conflicts`.
-2. **API / Version Mismatch:** `NoClassDefFoundError`, `NoSuchMethodError`, `NoSuchFieldError`, `IncompatibleClassChangeError`, `AbstractMethodError`.
-3. **Mixin Failure:** `MixinApplyError`, `InvalidInjectionException`, `MixinTransformerError` (identify mixin class, target class, and owning mod ID).
-4. **Native GPU / Driver (`hs_err_pid*.log`):** `SIGSEGV` / `EXCEPTION_ACCESS_VIOLATION` in OpenGL/Vulkan/GLFW/OpenAL libs.
+2. **API / Version / Java Mismatch:** `NoClassDefFoundError`, `NoSuchMethodError`, `NoSuchFieldError`, `ClassNotFoundException`, `UnsupportedClassVersionError`, `IncompatibleClassChangeError`, `AbstractMethodError`.
+3. **Mixin Failure:** `MixinApplyError`, `InvalidInjectionException`, `InvalidMixinException`, `MixinTransformerError`, `Mixin apply ... failed` (identify mixin class, target class, and owning mod ID).
+4. **Native GPU / Driver (`hs_err_pid*.log`):** `SIGSEGV` / `EXCEPTION_ACCESS_VIOLATION` in OpenGL/Vulkan/GLFW/OpenAL libs (with crash context, not normal startup info lines).
 5. **Silent Exit:** truncated log without normal shutdown marker — check OOM kills, native crashes, or threaded input mods.
 
-Whenever a crash, conflict, or version issue is found, **automatically activate `search-fabric`** (`skills/search-fabric/SKILL.md`) to search official/community sources and read the mod's GitHub repo flow (mixins, target classes, deps, recent commits) relentlessly — do **not** wait for the user to invoke a search command.
+Whenever a crash, conflict, or version issue is found, **automatically activate `search-fabric`** (`skills/search-fabric/SKILL.md`) to search official/community sources and read the mod's GitHub repo flow (mixins, target classes, deps, recent commits) within its search budget — do **not** wait for the user to invoke a search command.
 
 ## 3. Safe Fix Order
 
 - **Channel priority:** latest stable `release` over `beta`/`alpha`.
-- **Fix order:** `de-conflict config` → `downgrade 1 version step` → `replace or remove`.
+- **Fix order:** `install missing dependency` → `de-conflict config` → `update mod (latest stable release)` → `downgrade 1 version step` → `replace or remove`.
 - Ask permission before modifying or downloading modpack files.
 
 ## 4. Crash Ledger (`crashes.md`)

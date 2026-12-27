@@ -124,6 +124,40 @@ class TestParseLog(unittest.TestCase):
         self.assertIn("MixinApplyError", texts)
         self.assertIn("Caused by:", texts)
 
+    def test_native_lib_in_info_line_not_crash(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "[12:00:00] [main/INFO]: Loaded libopenal.so successfully\n"
+            "[12:00:01] [main/INFO]: Using libGL.so and libglfw.so and libvulkan.so\n"
+            "[12:00:02] [main/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log)
+        self.assertNotIn("NATIVE_JVM_CRASH", res["category_counts"])
+
+    def test_detects_class_version_cnf_and_mixin_variants(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "java.lang.UnsupportedClassVersionError: com/example/Mod has been compiled by a more recent version of the Java Runtime (class file version 65.0)\n"
+            "java.lang.ClassNotFoundException: net.minecraft.class_9999\n"
+            "org.spongepowered.asm.mixin.transformer.throwables.InvalidMixinException: @Shadow field not found\n"
+            "Mixin apply for mod sodium failed sodium.mixins.json:WorldRendererMixin\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log)
+        self.assertEqual(res["category_counts"].get("API_MISMATCH"), 2)
+        self.assertEqual(res["category_counts"].get("MIXIN_FAILURE"), 2)
+
+    def test_tail_zero_does_not_trigger_false_silent_exit(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "[12:00:00] [main/INFO]: Starting Minecraft 1.21.1\n"
+            "[12:00:05] [main/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log, tail=0)
+        self.assertFalse(res["possible_silent_exit"])
+
 
 if __name__ == "__main__":
     unittest.main()

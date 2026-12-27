@@ -13,6 +13,7 @@ import re
 import struct
 import sys
 import zipfile
+import zlib
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -392,7 +393,7 @@ def _collect_nested_mod_ids(
                 )
                 for d_id, d_entries in deeper.items():
                     nested[d_id].extend(d_entries)
-        except (zipfile.BadZipFile, json.JSONDecodeError, ValueError, KeyError):
+        except (zipfile.BadZipFile, zlib.error, RuntimeError, json.JSONDecodeError, ValueError, KeyError):
             continue
     return nested
 
@@ -407,6 +408,8 @@ def audit_mods_dir(
     mods_dir: Path,
     mc_version: str | None = None,
     intermediary_path: Path | None = None,
+    java_version: str | None = None,
+    loader_version: str | None = None,
 ) -> tuple[int, int, int, list[str]]:
     """Run read-only audit on mods_dir.
 
@@ -420,7 +423,7 @@ def audit_mods_dir(
     if intermediary_path is not None:
         try:
             intermediary_symbols = load_intermediary_symbols(intermediary_path)
-        except (zipfile.BadZipFile, OSError) as exc:
+        except (zipfile.BadZipFile, zlib.error, RuntimeError, OSError) as exc:
             intermediary_symbols = None
             warnings += 1
             messages.append(
@@ -533,9 +536,9 @@ def audit_mods_dir(
                             "(heuristic only — does not prove incompatibility or malware): "
                             f"{sample}{extra}"
                         )
-        except (zipfile.BadZipFile, json.JSONDecodeError, ValueError, OSError) as exc:
+        except (zipfile.BadZipFile, zlib.error, RuntimeError, json.JSONDecodeError, ValueError, OSError) as exc:
             errors += 1
-            messages.append(f"[ERROR] {jar.name}: corrupted jar or invalid fabric.mod.json ({exc})")
+            messages.append(f"[ERROR] {jar.name}: corrupted/unreadable jar or invalid fabric.mod.json ({exc})")
 
     # 1. Duplicate top-level mod IDs / multiple versions of the same mod.
     for mod_id, jar_list in sorted(id_to_jars.items()):
@@ -544,29 +547,35 @@ def audit_mods_dir(
             details = ", ".join(f"{j} ({v})" for j, v in jar_list)
             messages.append(f"[DUPLICATE] mod id '{mod_id}' declared in multiple jars: {details}")
 
-    # 2. Minecraft version compatibility, depends, recommends/suggests, breaks, conflicts.
+    runtime_targets: dict[str, tuple[str | None, str, str]] = {
+        "minecraft": (mc_version, "MC_INCOMPATIBLE", "MC_UNKNOWN"),
+        "java": (java_version, "JAVA_INCOMPATIBLE", "JAVA_UNKNOWN"),
+        "fabricloader": (loader_version, "LOADER_INCOMPATIBLE", "LOADER_UNKNOWN"),
+    }
+
+    # 2. Runtime (MC/Java/Loader) compatibility, depends, recommends/suggests, breaks, conflicts.
     for entry in mod_entries:
         meta = entry["meta"]
         mod_label = f"{entry['jar']} ({entry['id']} {entry['version']})"
 
         depends = meta.get("depends")
         if isinstance(depends, dict):
-            # Explicit MC version compatibility check.
-            if mc_version is not None and "minecraft" in depends:
-                mc_constraint = depends["minecraft"]
-                res = match_constraint(mc_version, mc_constraint)
-                if res is False:
-                    errors += 1
-                    messages.append(
-                        f"[MC_INCOMPATIBLE] {mod_label} requires minecraft "
-                        f"'{_format_constraint(mc_constraint)}', target is '{mc_version}'"
-                    )
-                elif res is None:
-                    warnings += 1
-                    messages.append(
-                        f"[MC_UNKNOWN] {mod_label} has unrecognized minecraft constraint "
-                        f"'{_format_constraint(mc_constraint)}' for target '{mc_version}'"
-                    )
+            for rt_id, (rt_ver, err_tag, unk_tag) in runtime_targets.items():
+                if rt_ver is not None and rt_id in depends:
+                    rt_constraint = depends[rt_id]
+                    res = match_constraint(rt_ver, rt_constraint)
+                    if res is False:
+                        errors += 1
+                        messages.append(
+                            f"[{err_tag}] {mod_label} requires {rt_id} "
+                            f"'{_format_constraint(rt_constraint)}', target is '{rt_ver}'"
+                        )
+                    elif res is None:
+                        warnings += 1
+                        messages.append(
+                            f"[{unk_tag}] {mod_label} has unrecognized {rt_id} constraint "
+                            f"'{_format_constraint(rt_constraint)}' for target '{rt_ver}'"
+                        )
 
             for dep_id, constraint in sorted(depends.items()):
                 if dep_id in BUILTIN_IDS:
@@ -618,18 +627,18 @@ def audit_mods_dir(
             for target_id, constraint in sorted(rules.items()):
                 if target_id == entry["id"]:
                     continue
-                if target_id == "minecraft":
-                    if mc_version is not None:
-                        res = match_constraint(mc_version, constraint)
+                if target_id in runtime_targets:
+                    rt_ver = runtime_targets[target_id][0]
+                    if rt_ver is not None:
+                        res = match_constraint(rt_ver, constraint)
                         if res is True:
-                            is_error = field == "breaks"
-                            if is_error:
+                            if field == "breaks":
                                 errors += 1
                             else:
                                 warnings += 1
                             messages.append(
-                                f"[{field.upper()}] {mod_label} {field} minecraft "
-                                f"({_format_constraint(constraint)}) -> target is '{mc_version}'"
+                                f"[{field.upper()}] {mod_label} {field} {target_id} "
+                                f"({_format_constraint(constraint)}) -> target is '{rt_ver}'"
                             )
                     continue
                 if target_id not in provided_ids:
@@ -668,7 +677,16 @@ def _configure_stdio() -> None:
                 pass
 
 
-ERROR_TAGS = ("[ERROR]", "[DUPLICATE]", "[MC_INCOMPATIBLE]", "[MISSING_DEP]", "[DEP_MISMATCH]", "[BREAKS]")
+ERROR_TAGS = (
+    "[ERROR]",
+    "[DUPLICATE]",
+    "[MC_INCOMPATIBLE]",
+    "[JAVA_INCOMPATIBLE]",
+    "[LOADER_INCOMPATIBLE]",
+    "[MISSING_DEP]",
+    "[DEP_MISMATCH]",
+    "[BREAKS]",
+)
 
 
 def main(argv: Iterable[str] | None = None) -> int:
@@ -676,7 +694,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Audit a Fabric mods/ directory for duplicates, dependency/conflict constraints, "
-            "Minecraft version compatibility, optional intermediary symbols, and basic indicators."
+            "Minecraft/Java/Loader compatibility, optional intermediary symbols, and basic indicators."
         )
     )
     parser.add_argument("mods_dir", type=Path, help="Path to the mods/ directory")
@@ -685,6 +703,18 @@ def main(argv: Iterable[str] | None = None) -> int:
         type=str,
         default=None,
         help="Target Minecraft version to check against depends.minecraft (e.g. 1.21.1)",
+    )
+    parser.add_argument(
+        "--java-version",
+        type=str,
+        default=None,
+        help="Target Java version to check against depends/breaks java (e.g. 21 or 21.0.4)",
+    )
+    parser.add_argument(
+        "--loader-version",
+        type=str,
+        default=None,
+        help="Target Fabric Loader version to check against depends/breaks fabricloader (e.g. 0.16.10)",
     )
     parser.add_argument(
         "--intermediary",
@@ -727,6 +757,8 @@ def main(argv: Iterable[str] | None = None) -> int:
         args.mods_dir,
         mc_version=args.mc_version,
         intermediary_path=args.intermediary,
+        java_version=args.java_version,
+        loader_version=args.loader_version,
     )
     jar_count = len(list(args.mods_dir.glob("*.jar")))
     filtered = [

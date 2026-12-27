@@ -29,15 +29,17 @@ CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "MIXIN_FAILURE",
         re.compile(
-            r"(MixinApplyError|InvalidInjectionException|MixinTransformerError|"
-            r"Critical injection failure|@Mixin target .* was not found|InjectionError)"
+            r"(MixinApplyError|InvalidInjectionException|InvalidMixinException|"
+            r"MixinTransformerError|Critical injection failure|"
+            r"@Mixin target .* was not found|InjectionError|Mixin apply .* failed)"
         ),
     ),
     (
         "API_MISMATCH",
         re.compile(
             r"(NoClassDefFoundError|NoSuchMethodError|NoSuchFieldError|"
-            r"IncompatibleClassChangeError|AbstractMethodError|LinkageError)"
+            r"IncompatibleClassChangeError|AbstractMethodError|LinkageError|"
+            r"UnsupportedClassVersionError|ClassNotFoundException)"
         ),
     ),
     (
@@ -45,8 +47,7 @@ CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"(EXCEPTION_ACCESS_VIOLATION|SIGSEGV|SIGABRT|Problematic frame:|"
             r"A fatal error has been detected by the Java Runtime Environment|"
-            r"nvoglv64|nvoglv32|atio6axx|igxelpicd64|igvk64|amdvlk64|amdvlk32|"
-            r"vulkan-1\.dll|vkCreateDevice|libGL|libvulkan|libglfw|libopenal)"
+            r"vkCreateDevice)"
         ),
     ),
     (
@@ -62,6 +63,16 @@ CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         re.compile(r"(\bERROR\b|\bFATAL\b|Caused by:|Exception in thread)"),
     ),
 ]
+
+NATIVE_LIB_RE = re.compile(
+    r"(nvoglv64|nvoglv32|atio6axx|igxelpicd64|igvk64|amdvlk64|amdvlk32|"
+    r"vulkan-1\.dll|libGL|libvulkan|libglfw|libopenal)"
+)
+NATIVE_CRASH_CONTEXT_RE = re.compile(
+    r"(^\s*[CJ]\s+\[|Problematic frame|SIGSEGV|SIGABRT|EXCEPTION_ACCESS_VIOLATION|"
+    r"\bERROR\b|\bFATAL\b|crash|segfault|access violation|failed)",
+    re.IGNORECASE,
+)
 
 SHUTDOWN_MARKERS = ("Stopping!", "Client shutdown", "Saved screenshot", "Sound engine stopped")
 TIMESTAMP_PREFIX_RE = re.compile(r"^\[\d{2}:\d{2}:\d{2}\]\s*")
@@ -85,10 +96,12 @@ def normalize_for_dedup(line: str) -> str:
     return TIMESTAMP_PREFIX_RE.sub("", line.strip())
 
 
-def classify_line(line: str) -> str | None:
+def classify_line(line: str, is_hs_err: bool = False) -> str | None:
     for category, pattern in CATEGORY_PATTERNS:
         if pattern.search(line):
             return category
+    if NATIVE_LIB_RE.search(line) and (is_hs_err or NATIVE_CRASH_CONTEXT_RE.search(line)):
+        return "NATIVE_JVM_CRASH"
     return None
 
 
@@ -104,6 +117,7 @@ def parse_log_file(
     and 'Caused by:') are always prioritized ahead of ordinary ERROR lines when
     enforcing --max-hits.
     """
+    is_hs_err = log_path.name.startswith("hs_err_pid")
     tail_buf: deque[tuple[int, str]] = deque(maxlen=max(tail, 0))
     prev_buf: deque[tuple[int, str]] = deque(maxlen=max(context_lines, 0))
 
@@ -116,6 +130,8 @@ def parse_log_file(
     post_context_remaining = 0
     total_lines = 0
     omitted_hits = 0
+    last_line = ""
+    saw_normal_shutdown = False
 
     # Cap internal buffers generously to protect memory on huge logs while
     # still preserving high-priority hits even after thousands of noise ERRORs.
@@ -126,10 +142,13 @@ def parse_log_file(
         for lineno, raw_line in enumerate(fh, start=1):
             total_lines = lineno
             line = raw_line.rstrip("\r\n")
+            last_line = line
+            if any(m in line for m in SHUTDOWN_MARKERS):
+                saw_normal_shutdown = True
             if tail > 0:
                 tail_buf.append((lineno, line))
 
-            cat = classify_line(line)
+            cat = classify_line(line, is_hs_err=is_hs_err)
             if cat is not None:
                 category_counts[cat] += 1
                 norm = normalize_for_dedup(line)
@@ -194,12 +213,9 @@ def parse_log_file(
 
     selected = sorted(chosen, key=lambda item: item[0])
 
-    is_hs_err = log_path.name.startswith("hs_err_pid")
     if is_hs_err and "NATIVE_JVM_CRASH" not in category_counts:
         category_counts["NATIVE_JVM_CRASH"] = 1
 
-    last_line = tail_buf[-1][1] if tail_buf else ""
-    saw_normal_shutdown = any(m in line for _, line in tail_buf for m in SHUTDOWN_MARKERS)
     strong_categories = {
         c for c in category_counts if c != "ERROR_LINE"
     }

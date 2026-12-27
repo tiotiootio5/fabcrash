@@ -300,6 +300,69 @@ class TestAuditMods(unittest.TestCase):
         data = json.loads(buf.getvalue())
         self.assertEqual(data["messages"], [], data["messages"])
 
+    def test_java_and_loader_version_constraints(self) -> None:
+        make_jar(
+            self.tmp / "modern.jar",
+            {
+                "schemaVersion": 1,
+                "id": "modern_mod",
+                "version": "1.0.0",
+                "depends": {"java": ">=21", "fabricloader": ">=0.16.0"},
+                "breaks": {"fabricloader": "<0.15.0"},
+            },
+        )
+        errors, _, _, msgs = audit_mods.audit_mods_dir(
+            self.tmp,
+            java_version="17",
+            loader_version="0.14.25",
+        )
+        self.assertEqual(errors, 3, msgs)
+        self.assertTrue(any("[JAVA_INCOMPATIBLE]" in m for m in msgs), msgs)
+        self.assertTrue(any("[LOADER_INCOMPATIBLE]" in m for m in msgs), msgs)
+        self.assertTrue(any("[BREAKS]" in m and "fabricloader" in m for m in msgs), msgs)
+
+        errors_ok, _, _, msgs_ok = audit_mods.audit_mods_dir(
+            self.tmp,
+            java_version="21.0.4",
+            loader_version="0.16.10",
+        )
+        self.assertEqual(errors_ok, 0, msgs_ok)
+
+    def test_encrypted_and_corrupted_zlib_jar_continues(self) -> None:
+        # 1. Encrypted jar entry (flag bit 0x1 -> zipfile raises RuntimeError on read)
+        enc_path = self.tmp / "encrypted.jar"
+        with zipfile.ZipFile(enc_path, "w") as zf:
+            zf.writestr("fabric.mod.json", '{"schemaVersion":1,"id":"enc","version":"1.0.0"}')
+        raw = bytearray(enc_path.read_bytes())
+        # Set general purpose bit flag 0x01 in local file header (offset 6) and central directory
+        raw[6] |= 0x01
+        cd_pos = raw.find(b"PK\x01\x02")
+        if cd_pos != -1:
+            raw[cd_pos + 8] |= 0x01
+        enc_path.write_bytes(bytes(raw))
+
+        # 2. Corrupted deflate stream (zlib.error)
+        bad_zlib = self.tmp / "bad_zlib.jar"
+        with zipfile.ZipFile(bad_zlib, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("fabric.mod.json", '{"schemaVersion":1,"id":"z","version":"1.0.0"}' * 5)
+        zraw = bytearray(bad_zlib.read_bytes())
+        # Corrupt compressed payload bytes right after local header + filename
+        name_len = int.from_bytes(zraw[26:28], "little")
+        extra_len = int.from_bytes(zraw[28:30], "little")
+        data_start = 30 + name_len + extra_len
+        for i in range(data_start, min(data_start + 12, len(zraw))):
+            zraw[i] ^= 0xFF
+        bad_zlib.write_bytes(bytes(zraw))
+
+        # 3. Valid jar that must still be audited
+        make_jar(self.tmp / "good.jar", {"schemaVersion": 1, "id": "good_mod", "version": "1.0.0"})
+
+        errors, _, mod_count, msgs = audit_mods.audit_mods_dir(self.tmp)
+        self.assertEqual(mod_count, 1, msgs)
+        self.assertEqual(errors, 2, msgs)
+        self.assertTrue(any("encrypted.jar" in m and m.startswith("[ERROR]") for m in msgs), msgs)
+        self.assertTrue(any("bad_zlib.jar" in m and m.startswith("[ERROR]") for m in msgs), msgs)
+
 
 if __name__ == "__main__":
     unittest.main()

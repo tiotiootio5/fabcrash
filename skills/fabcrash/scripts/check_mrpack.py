@@ -19,6 +19,12 @@ SHA1_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 SHA512_RE = re.compile(r"^[0-9a-fA-F]{128}$")
 DRIVE_LETTER_RE = re.compile(r"^[a-zA-Z]:")
 VALID_ENV_VALUES = {"required", "optional", "unsupported"}
+TRUSTED_DOWNLOAD_HOSTS = {
+    "cdn.modrinth.com",
+    "github.com",
+    "raw.githubusercontent.com",
+    "gitlab.com",
+}
 
 
 def is_safe_relative_path(raw_path: str) -> str | None:
@@ -135,11 +141,22 @@ def validate_index(index: object) -> tuple[list[str], list[str]]:
                 if not isinstance(url, str) or not url.strip():
                     errors.append(f"{label}: downloads[{url_idx}] must be a non-empty URL string")
                     continue
-                parsed = urlparse(url)
+                try:
+                    parsed = urlparse(url)
+                except ValueError as exc:
+                    errors.append(f"{label}: downloads[{url_idx}] invalid URL '{url}' ({exc})")
+                    continue
                 if parsed.scheme not in ("http", "https") or not parsed.netloc:
                     errors.append(f"{label}: downloads[{url_idx}] invalid URL '{url}' (expected http/https URL)")
-                elif parsed.scheme == "http":
-                    warnings.append(f"{label}: downloads[{url_idx}] uses insecure http:// scheme")
+                else:
+                    if parsed.scheme == "http":
+                        warnings.append(f"{label}: downloads[{url_idx}] uses insecure http:// scheme")
+                    host = (parsed.hostname or "").lower()
+                    if host and host not in TRUSTED_DOWNLOAD_HOSTS:
+                        warnings.append(
+                            f"{label}: downloads[{url_idx}] host '{host}' is outside trusted hosts "
+                            f"({', '.join(sorted(TRUSTED_DOWNLOAD_HOSTS))})"
+                        )
 
         env = entry.get("env")
         if env is not None:
