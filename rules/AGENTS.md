@@ -1,8 +1,10 @@
 ---
-alwaysApply: false
+alwaysApply: true
 ---
 
-# fabcrash Rule
+# fabcrash Rule (Auto-Trigger)
+
+> **Token Warning:** `alwaysApply: true` loads this rule into every turn and can drain extra tokens, especially in long chats or non-Minecraft projects. To save tokens, set `alwaysApply: false` and invoke `/fabcrash` manually when needed.
 
 Activate and follow `skills/fabcrash/SKILL.md` whenever working on Minecraft Fabric modpacks, including:
 

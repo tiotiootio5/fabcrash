@@ -95,9 +95,13 @@ cp -R skills/fabcrash skills/search-fabric ~/.codex/skills/
 
 *(For newer Codex setups, you can use `~/.agents/skills/` instead. Avoid installing in both locations at once to prevent duplicate triggers.)*
 
-## Token-Friendly Design
+## Auto-Trigger & Token Warning
 
-`rules/AGENTS.md` uses `alwaysApply: false`, so the workflow loads only when you touch Minecraft Fabric files (`mods/`, `config/`, `options.txt`, `latest.log`, `hs_err_pid*.log`, `.mrpack`, or Packwiz files). All four scripts support `--json` for compact agent parsing.
+`rules/AGENTS.md` is set to `alwaysApply: true`, so `fabcrash` automatically triggers whenever you work on Minecraft Fabric files (`mods/`, `config/`, `options.txt`, `latest.log`, `hs_err_pid*.log`, `.mrpack`, or Packwiz files).
+
+> **Warning:** `alwaysApply: true` loads this rule on every turn and **can drain extra tokens**, especially in long sessions or unrelated projects. If you want zero idle token usage, change `alwaysApply: true` to `alwaysApply: false` in `rules/AGENTS.md` and run `/fabcrash` manually instead.
+
+All four scripts support `--json` for compact agent parsing.
 
 ## Run Tests
 
