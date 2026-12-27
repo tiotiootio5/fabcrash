@@ -96,6 +96,35 @@ class TestLedger(unittest.TestCase):
         self.assertTrue(added)
         self.assertIn("Vulkan Ω", row)
 
+    def test_append_does_not_rewrite_existing_file(self) -> None:
+        from unittest import mock
+
+        crashes_md = self.tmp / "crashes.md"
+        initial = (
+            "# My Custom Header\n\n"
+            "Keep this note intact.\n\n"
+            "| MC Version | Fabric Loader | Mod & Version | Scope | Root Cause | Fix | Evidence |\n"
+            "| --- | --- | --- | --- | --- | --- | --- |\n"
+            "| 1.20.1 | 0.15.11 | mod-a 1.0 | Universal | Old bug | Updated | old.log:L1 |\n"
+        )
+        crashes_md.write_text(initial, encoding="utf-8")
+
+        with mock.patch.object(Path, "write_text", side_effect=AssertionError("must append, not rewrite")):
+            added, _ = ledger.add_entry(
+                crashes_md,
+                mc_version="1.21.1",
+                loader="0.16.10",
+                mod="mod-b 2.0",
+                scope="Universal",
+                root_cause="New bug",
+                fix="Pinned version",
+                evidence="latest.log:L42",
+            )
+        self.assertTrue(added)
+        final_text = crashes_md.read_text(encoding="utf-8")
+        self.assertTrue(final_text.startswith(initial))
+        self.assertIn("| 1.21.1 | 0.16.10 | mod-b 2.0 |", final_text)
+
 
 if __name__ == "__main__":
     unittest.main()

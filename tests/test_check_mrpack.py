@@ -114,6 +114,44 @@ class TestCheckMrpack(unittest.TestCase):
         self.assertEqual(data["errors"], [])
         self.assertEqual(data["warnings"], [])
 
+    def test_wrong_types_do_not_crash(self) -> None:
+        bad_idx = {
+            "formatVersion": {"v": 1},
+            "game": 123,
+            "versionId": 456,
+            "name": ["pack"],
+            "dependencies": ["minecraft"],
+            "files": [
+                {
+                    "path": 123,
+                    "fileSize": "100",
+                    "hashes": ["sha1"],
+                    "downloads": "https://cdn.modrinth.com/a.jar",
+                    "env": ["client"],
+                }
+            ],
+        }
+        errors, warnings = check_mrpack.validate_index(bad_idx)
+        self.assertGreaterEqual(len(errors), 7, errors)
+        self.assertIsInstance(warnings, list)
+
+    def test_untrusted_download_host_warning(self) -> None:
+        idx = valid_index()
+        idx["files"][0]["downloads"] = [
+            "https://cdn.modrinth.com/data/abc/mod.jar",
+            "https://github.com/owner/repo/releases/download/v1/mod.jar",
+            "https://raw.githubusercontent.com/owner/repo/main/mod.jar",
+            "https://gitlab.com/owner/repo/-/raw/main/mod.jar",
+        ]
+        errors, warnings = check_mrpack.validate_index(idx)
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
+        idx["files"][0]["downloads"] = ["https://unofficial-mirror.example.com/mod.jar"]
+        errors, warnings = check_mrpack.validate_index(idx)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("unofficial-mirror.example.com" in w for w in warnings), warnings)
+
 
 if __name__ == "__main__":
     unittest.main()

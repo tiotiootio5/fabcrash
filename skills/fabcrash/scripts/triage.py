@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import sys
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -23,6 +24,46 @@ import audit_configs  # noqa: E402
 import audit_mods  # noqa: E402
 import check_mrpack  # noqa: E402
 import parse_log  # noqa: E402
+
+MC_LOADER_RE = re.compile(r"Loading Minecraft\s+([^\s]+)\s+with Fabric Loader\s+([^\s]+)")
+MC_HEADER_RE = re.compile(r"Minecraft Version:\s*([^\s,]+)")
+LOADER_MODLIST_RE = re.compile(r"^\s*(?:\[\d{2}:\d{2}:\d{2}\]\s*\[[^\]]+\]:\s*)?-\s+fabricloader\s+([^\s]+)")
+JAVA_MODLIST_RE = re.compile(r"^\s*(?:\[\d{2}:\d{2}:\d{2}\]\s*\[[^\]]+\]:\s*)?-\s+java\s+(\d+(?:\.\d+)*)")
+JAVA_HEADER_RE = re.compile(r"(?:Java Version:\s*|Java is [^,]+,\s*version\s*|JRE version:[^(]+\()(\d+(?:\.\d+)*)")
+
+
+def _detect_versions_from_logs(logs: list[Path], max_lines: int = 500) -> dict[str, str]:
+    """Extract mc_version, loader_version, and java_version from log headers."""
+    detected: dict[str, str] = {}
+    for log_path in logs:
+        if len(detected) == 3:
+            break
+        try:
+            with log_path.open("r", encoding="utf-8", errors="replace") as fh:
+                for idx, raw_line in enumerate(fh):
+                    if idx >= max_lines or len(detected) == 3:
+                        break
+                    line = raw_line.rstrip("\r\n")
+                    if "mc_version" not in detected or "loader_version" not in detected:
+                        m = MC_LOADER_RE.search(line)
+                        if m:
+                            detected.setdefault("mc_version", m.group(1))
+                            detected.setdefault("loader_version", m.group(2))
+                    if "mc_version" not in detected:
+                        m = MC_HEADER_RE.search(line)
+                        if m:
+                            detected["mc_version"] = m.group(1)
+                    if "loader_version" not in detected:
+                        m = LOADER_MODLIST_RE.search(line)
+                        if m:
+                            detected["loader_version"] = m.group(1)
+                    if "java_version" not in detected:
+                        m = JAVA_MODLIST_RE.search(line) or JAVA_HEADER_RE.search(line)
+                        if m:
+                            detected["java_version"] = m.group(1)
+        except OSError:
+            continue
+    return detected
 
 
 def _capture_json(fn: Callable[[Iterable[str] | None], int], argv: list[str]) -> dict[str, object]:
@@ -86,7 +127,13 @@ def _trim_list_section(sec: dict[str, object], list_key: str, omitted_key: str, 
         sec[omitted_key] = int(sec.get(omitted_key, 0)) + 1
 
 
-def run_triage(root: Path, mc_version: str | None = None, max_chars: int = 4000) -> dict[str, object]:
+def run_triage(
+    root: Path,
+    mc_version: str | None = None,
+    max_chars: int = 4000,
+    java_version: str | None = None,
+    loader_version: str | None = None,
+) -> dict[str, object]:
     roots = _candidate_game_roots(root)
     game_root = next((r for r in roots if (r / "mods").is_dir() or (r / "config").is_dir() or (r / "options.txt").is_file()), root)
     report: dict[str, object] = {"root": str(root)}
@@ -94,6 +141,14 @@ def run_triage(root: Path, mc_version: str | None = None, max_chars: int = 4000)
         report["game_root"] = str(game_root)
 
     logs = _find_logs(roots)
+    detected = _detect_versions_from_logs(logs) if logs else {}
+    if detected:
+        report["detected"] = detected
+
+    eff_mc = mc_version or detected.get("mc_version")
+    eff_loader = loader_version or detected.get("loader_version")
+    eff_java = java_version or detected.get("java_version")
+
     if logs:
         report["logs"] = [
             _capture_json(parse_log.main, [str(p), "--tail", "8", "--max-hits", "12", "--max-chars", "1200", "--json"])
@@ -103,8 +158,12 @@ def run_triage(root: Path, mc_version: str | None = None, max_chars: int = 4000)
     mods_dir = game_root / "mods"
     if mods_dir.is_dir():
         argv = [str(mods_dir), "--errors-only", "--max-items", "20", "--json"]
-        if mc_version:
-            argv.extend(["--mc-version", mc_version])
+        if eff_mc:
+            argv.extend(["--mc-version", eff_mc])
+        if eff_loader:
+            argv.extend(["--loader-version", eff_loader])
+        if eff_java:
+            argv.extend(["--java-version", eff_java])
         report["mods"] = _capture_json(audit_mods.main, argv)
 
     cfg_targets: list[str] = []
@@ -181,7 +240,9 @@ def main(argv: Iterable[str] | None = None) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(description="One-shot read-only Fabric triage runner (compact JSON).")
     parser.add_argument("root", nargs="?", type=Path, default=Path("."), help="Modpack or instance directory (default: .)")
-    parser.add_argument("--mc-version", type=str, default=None, help="Optional target Minecraft version")
+    parser.add_argument("--mc-version", type=str, default=None, help="Optional target Minecraft version (overrides log detection)")
+    parser.add_argument("--loader-version", type=str, default=None, help="Optional Fabric Loader version (overrides log detection)")
+    parser.add_argument("--java-version", type=str, default=None, help="Optional Java version (overrides log detection)")
     parser.add_argument("--max-chars", type=int, default=4000, help="Soft JSON character cap (default: 4000)")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -189,7 +250,13 @@ def main(argv: Iterable[str] | None = None) -> int:
         print(f"ERROR: directory not found: {args.root}", file=sys.stderr)
         return 1
 
-    report = run_triage(args.root, mc_version=args.mc_version, max_chars=max(args.max_chars, 0))
+    report = run_triage(
+        args.root,
+        mc_version=args.mc_version,
+        max_chars=max(args.max_chars, 0),
+        java_version=args.java_version,
+        loader_version=args.loader_version,
+    )
     print(json.dumps(report, separators=(",", ":")))
     return 0
 

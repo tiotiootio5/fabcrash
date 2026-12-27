@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["fabcrash", "main", "feat/*"]
+    branches: ["fabcrash", "main", "feat/*", "fix/*"]
   pull_request:
 
 permissions:
@@ -10,10 +10,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: ["ubuntu-latest", "windows-latest", "macos-latest"]
         python-version: ["3.11", "3.12", "3.13"]
 
     steps:
@@ -26,14 +27,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Validate JSON manifests
-        run: |
-          python -m json.tool plugin.json > /dev/null
-          python -m json.tool .claude-plugin/plugin.json > /dev/null
-          python -m json.tool .claude-plugin/marketplace.json > /dev/null
-          python -m json.tool .codex-plugin/plugin.json > /dev/null
+        run: python -c "import json, pathlib; [json.loads(pathlib.Path(p).read_text(encoding='utf-8')) for p in ['plugin.json', '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json', '.codex-plugin/plugin.json']]"
 
       - name: Check Python syntax
-        run: python -m py_compile skills/fabcrash/scripts/*.py tests/*.py
+        run: python -c "import glob, py_compile; files = sorted(glob.glob('skills/fabcrash/scripts/*.py') + glob.glob('tests/*.py')); assert files; [py_compile.compile(f, doraise=True) for f in files]"
 
       - name: Run unittest suite
         run: python -m unittest discover -s tests -v

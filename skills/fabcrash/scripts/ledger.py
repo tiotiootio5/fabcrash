@@ -102,12 +102,12 @@ def add_entry(
 
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
     if not existing.strip():
-        content = "\n".join(HEADER_LINES + [row]) + "\n"
+        with ledger_path.open("w", encoding="utf-8") as fh:
+            fh.write("\n".join(HEADER_LINES + [row]) + "\n")
     else:
-        sep = "\n" if not existing.endswith("\n") else ""
-        content = existing + sep + row + "\n"
-
-    ledger_path.write_text(content, encoding="utf-8")
+        prefix = "\n" if not existing.endswith("\n") else ""
+        with ledger_path.open("a", encoding="utf-8") as fh:
+            fh.write(prefix + row + "\n")
     return True, row
 
 

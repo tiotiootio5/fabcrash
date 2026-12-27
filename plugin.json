@@ -1,5 +1,5 @@
 {
   "name": "fabcrash",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Diagnose Minecraft Fabric modpack crashes, audit mod conflicts, configs, and .mrpack archives, and track resolved crashes with compact stdlib scripts."
 }

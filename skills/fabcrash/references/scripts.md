@@ -14,9 +14,10 @@ python3 skills/fabcrash/scripts/parse_log.py <log_file> [--tail 10] [--max-hits 
 
 ## `audit_mods.py`
 ```text
-python3 skills/fabcrash/scripts/audit_mods.py <mods_dir> [--mc-version X.Y.Z] [--intermediary <jar>] [--strict] [--errors-only] [--max-items 30] [--json]
+python3 skills/fabcrash/scripts/audit_mods.py <mods_dir> [--mc-version X.Y.Z] [--loader-version X.Y.Z] [--java-version N] [--intermediary <jar>] [--strict] [--errors-only] [--max-items 30] [--json]
 ```
-- Checks duplicate mod IDs, `provides`, recursive nested `META-INF/jars/` (max depth 4), `depends`/`breaks`/`conflicts`, `--mc-version`, optional `--intermediary` heuristic, and lightweight class-name indicators.
+- Checks duplicate mod IDs, `provides`, recursive nested `META-INF/jars/` (max depth 4), `depends`/`breaks`/`conflicts` (including `minecraft`, `fabricloader`, and `java`), optional `--intermediary` heuristic, and lightweight class-name indicators.
+- Reports corrupted (`zlib.error`) or encrypted JARs as `[ERROR]` and continues auditing remaining mods.
 - `--errors-only` omits `[INFO]`, warnings, indicators, and intermediary heuristic lines.
 
 ## `audit_configs.py`
@@ -30,19 +31,19 @@ python3 skills/fabcrash/scripts/audit_configs.py <path> [...] [--strict] [--show
 ```text
 python3 skills/fabcrash/scripts/check_mrpack.py <pack.mrpack|modrinth.index.json> [--strict] [--errors-only] [--max-items 30] [--json]
 ```
-- Validates MRPACK v1 structure, zip-slip safety, CRC integrity, duplicate paths, `fileSize`, `hashes.sha1`/`sha512`, URLs, and optional `env`.
+- Validates MRPACK v1 structure, zip-slip safety, CRC integrity, duplicate paths, `fileSize`, `hashes.sha1`/`sha512`, URLs (warns on hosts outside `cdn.modrinth.com`, `github.com`, `raw.githubusercontent.com`, `gitlab.com`), and optional `env`.
 
 ## `ledger.py`
 ```text
 python3 skills/fabcrash/scripts/ledger.py [crashes.md] --mc-version X.Y.Z --loader X.Y.Z --mod "id ver" --scope Universal|Hardware --root-cause "..." --fix "..." --evidence "file:L12" [--json]
 ```
-- Appends a row to `crashes.md` (creating the table header if empty) and rejects duplicates matching normalized `(MC Version, Mod & Version, Root Cause)`.
+- Appends a new row to `crashes.md` without rewriting existing content (creates the table header only if missing/empty) and rejects duplicates matching normalized `(MC Version, Mod & Version, Root Cause)`.
 
 ## `triage.py`
 ```text
-python3 skills/fabcrash/scripts/triage.py [workspace_dir] [--mc-version X.Y.Z] [--max-chars 4000]
+python3 skills/fabcrash/scripts/triage.py [workspace_dir] [--mc-version X.Y.Z] [--loader-version X.Y.Z] [--java-version N] [--max-chars 4000]
 ```
-- One-shot read-only runner for `/fabcrash auto`. Detects logs (`latest.log`, `latestlog.txt`, `launcher_log.txt`, newest `crash-reports/*.txt`, newest `hs_err_pid*.log`), `mods/`, `config/`, `options.txt`, and `*.mrpack`/`modrinth.index.json` inside the target folder or its `.minecraft/` / `minecraft/` subdirectory.
+- One-shot read-only runner for `/fabcrash auto`. Detects logs (`latest.log`, `latestlog.txt`, `launcher_log.txt`, newest `crash-reports/*.txt`, newest `hs_err_pid*.log`), auto-extracts Minecraft, Fabric Loader, and Java versions from log headers, and audits `mods/`, `config/`, `options.txt`, and `*.mrpack`/`modrinth.index.json` inside the target folder or its `.minecraft/` / `minecraft/` subdirectory.
 - Progressively trims `tail`, `warnings`, low-priority log lines, `mods.messages`, `configs.errors`, and `mrpack[].errors` to stay compact within `--max-chars`.
 
 ## Verified Official Launcher Paths
