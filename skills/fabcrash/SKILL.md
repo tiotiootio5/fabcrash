@@ -40,7 +40,13 @@ Whenever a crash, conflict, or version issue is found, **automatically activate 
 
 ## 4. Crash Ledger (`crashes.md`)
 
-When a crash is resolved, record it using `scripts/ledger.py` (which enforces the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md) and rejects duplicate `(MC Version, Mod & Version, Root Cause)` rows). In chat-only environments without disk write access, output the Markdown row in chat.
+**Automatically save to `crashes.md` using `scripts/ledger.py` without asking the user first** (it only appends to `crashes.md`, enforces the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md), and rejects duplicate `(MC Version, Mod & Version, Root Cause)` rows):
+
+- **Resolved crash:** record the exact root cause, fix, and log/line evidence.
+- **Conflict fixed via config:** record the conflicting mod(s) & version(s), the conflict in `Root Cause`, the exact config file/key/value change in `Fix`, and log/config evidence.
+- **Verified working / compatible mod version (no crash):** record `Root Cause` as `OK / No crash` (or `OK / Compatible with <other-mod> <ver>`), `Fix` as `Keep version (verified working)`, and exact evidence (e.g., `latest.log` normal exit or audit output) so working versions are remembered.
+
+In chat-only environments without disk write access, output the Markdown row in chat instead.
 
 ## 5. Output Style
 
