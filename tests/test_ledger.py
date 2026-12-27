@@ -1,0 +1,101 @@
+"""Unit & end-to-end tests for skills/fabcrash/scripts/ledger.py."""
+
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "skills" / "fabcrash" / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+import ledger  # noqa: E402
+import parse_log  # noqa: E402
+
+
+class TestLedger(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="test_ledger_"))
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_sodium_crash_parse_and_dedup_save_twice(self) -> None:
+        log = self.tmp / "crash-sodium.txt"
+        log.write_text(
+            "---- Minecraft Crash Report ----\n"
+            "[12:00:01] [main/ERROR]: Noise warning 1\n"
+            "[12:00:02] [main/ERROR]: Noise warning 2\n"
+            "org.spongepowered.asm.mixin.throwables.MixinApplyError: "
+            "Apply [sodium.mixins.json:features.render.world.WorldRendererMixin] failed\n"
+            "Caused by: java.lang.NoSuchMethodError: net.minecraft.class_761.method_22710\n",
+            encoding="utf-8",
+        )
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = parse_log.main([str(log), "--json"])
+        self.assertEqual(rc, 0)
+        parsed = json.loads(buf.getvalue())
+        self.assertIn("MIXIN_FAILURE", parsed["category_counts"])
+        evidence_line = next(
+            item["line"] for item in parsed["selected"] if "MixinApplyError" in item["text"]
+        )
+
+        crashes_md = self.tmp / "crashes.md"
+        args = [
+            str(crashes_md),
+            "--mc-version", "1.21.1",
+            "--loader", "0.16.10",
+            "--mod", "sodium 0.6.0-beta.1",
+            "--scope", "Universal",
+            "--root-cause", "MixinApplyError on WorldRendererMixin (NoSuchMethodError)",
+            "--fix", "Downgrade sodium to 0.5.11 or match MC version",
+            "--evidence", f"crash-sodium.txt:L{evidence_line}",
+            "--json",
+        ]
+
+        out1 = io.StringIO()
+        with redirect_stdout(out1):
+            self.assertEqual(ledger.main(args), 0)
+        self.assertTrue(json.loads(out1.getvalue())["added"])
+
+        # Save a second time with different spacing/casing -> must be rejected as duplicate.
+        args_dup = list(args)
+        args_dup[args_dup.index("sodium 0.6.0-beta.1")] = "  Sodium   0.6.0-beta.1 "
+        args_dup[args_dup.index("--root-cause") + 1] = "mixinapplyerror on worldrenderermixin (nosuchmethoderror)"
+
+        out2 = io.StringIO()
+        with redirect_stdout(out2):
+            self.assertEqual(ledger.main(args_dup), 0)
+        self.assertFalse(json.loads(out2.getvalue())["added"])
+
+        data_rows = [
+            ln for ln in crashes_md.read_text(encoding="utf-8").splitlines()
+            if ln.startswith("|") and "MC Version" not in ln and not ln.startswith("| ---")
+        ]
+        self.assertEqual(len(data_rows), 1, data_rows)
+
+    def test_non_ascii_entry_safe(self) -> None:
+        crashes_md = self.tmp / "crashes.md"
+        added, row = ledger.add_entry(
+            crashes_md,
+            mc_version="1.21.1",
+            loader="0.16.10",
+            mod="mod-ü 1.0.0",
+            scope="Hardware",
+            root_cause="Driver error — Vulkan Ω",
+            fix="Update GPU driver → latest stable",
+            evidence="hs_err_pid1.log:L12",
+        )
+        self.assertTrue(added)
+        self.assertIn("Vulkan Ω", row)
+
+
+if __name__ == "__main__":
+    unittest.main()

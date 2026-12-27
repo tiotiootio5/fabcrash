@@ -187,7 +187,17 @@ def validate_archive(target: Path) -> tuple[object | None, list[str], list[str]]
         return index, errors, warnings
 
 
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: Iterable[str] | None = None) -> int:
+    _configure_stdio()
     parser = argparse.ArgumentParser(
         description="Validate a Modrinth .mrpack archive or modrinth.index.json (read-only)."
     )

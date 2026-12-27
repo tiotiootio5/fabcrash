@@ -102,6 +102,20 @@ class TestAuditConfigs(unittest.TestCase):
         self.assertTrue(any("missing ':'" in e for e in data["errors"]))
         self.assertTrue(any("duplicate key 'fov'" in w for w in data["warnings"]))
 
+    def test_json_with_comments_is_warning(self) -> None:
+        j = self.tmp / "commented.json"
+        j.write_text(
+            '{\n'
+            '  // line comment\n'
+            '  "enabled": true, /* block comment */\n'
+            '  "url": "https://example.com/a//b"\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        errs, warns, _ = audit_configs.audit_file(j)
+        self.assertEqual(errs, [], f"Expected warning, got errors: {errs}")
+        self.assertTrue(any("comment" in w.lower() for w in warns), warns)
+
 
 if __name__ == "__main__":
     unittest.main()

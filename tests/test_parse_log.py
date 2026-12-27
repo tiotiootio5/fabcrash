@@ -102,6 +102,28 @@ class TestParseLog(unittest.TestCase):
         self.assertIn("NATIVE_JVM_CRASH", data["category_counts"])
         self.assertGreaterEqual(data["category_counts"]["NATIVE_JVM_CRASH"], 2)
 
+    def test_priority_preserved_under_max_hits_and_max_chars(self) -> None:
+        import io
+        import json
+        from contextlib import redirect_stdout
+
+        lines = [f"[12:00:{i % 60:02d}] [main/ERROR]: Noise error number {i}" for i in range(40)]
+        lines.append("org.spongepowered.asm.mixin.throwables.MixinApplyError: sodium.mixins.json failed")
+        lines.append("Caused by: java.lang.NoSuchMethodError: net.minecraft.class_123.method_999")
+        log = self.tmp / "flood.log"
+        log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = parse_log.main([str(log), "--max-hits", "6", "--max-chars", "1050", "--json"])
+        self.assertEqual(rc, 0)
+        raw = buf.getvalue().strip()
+        self.assertLessEqual(len(raw), 1050, raw)
+        data = json.loads(raw)
+        texts = "\n".join(item["text"] for item in data["selected"])
+        self.assertIn("MixinApplyError", texts)
+        self.assertIn("Caused by:", texts)
+
 
 if __name__ == "__main__":
     unittest.main()

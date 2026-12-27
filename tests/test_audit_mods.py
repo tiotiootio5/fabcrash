@@ -251,6 +251,55 @@ class TestAuditMods(unittest.TestCase):
         self.assertEqual(warnings, 1, msgs)
         self.assertTrue(any("[INTERMEDIARY_UNKNOWN]" in m for m in msgs))
 
+    def test_build_metadata_with_x_not_treated_as_wildcard(self) -> None:
+        self.assertTrue(audit_mods.match_constraint("1.0.0+fix", ">=1.0.0+fix"))
+        self.assertTrue(audit_mods.match_constraint("1.2.0", ">=1.0.0+fix"))
+        self.assertFalse(audit_mods.match_constraint("0.9.0", ">=1.0.0+fix"))
+        self.assertTrue(audit_mods.match_constraint("1.0.0", ">=1.0.0-alpha.xfix"))
+
+    def test_recursive_nested_jars_depth_limited(self) -> None:
+        # Level 2 nested jar: outer.jar -> mid.jar -> deep_lib.jar
+        deep = make_nested_jar_bytes({"schemaVersion": 1, "id": "deep_lib", "version": "1.2.0"})
+        mid_buf = io.BytesIO()
+        with zipfile.ZipFile(mid_buf, "w") as zf:
+            zf.writestr("fabric.mod.json", json.dumps({"schemaVersion": 1, "id": "mid_lib", "version": "1.0.0"}))
+            zf.writestr("META-INF/jars/deep_lib.jar", deep)
+        make_jar(
+            self.tmp / "outer.jar",
+            {"schemaVersion": 1, "id": "outer_mod", "version": "1.0.0"},
+            extra_files={"META-INF/jars/mid.jar": mid_buf.getvalue()},
+        )
+        make_jar(
+            self.tmp / "consumer.jar",
+            {"schemaVersion": 1, "id": "consumer", "version": "1.0.0", "depends": {"deep_lib": ">=1.0.0"}},
+        )
+        errors, _, _, msgs = audit_mods.audit_mods_dir(self.tmp)
+        self.assertEqual(errors, 0, msgs)
+
+    def test_errors_only_omits_info_lines(self) -> None:
+        import io as _io
+        from contextlib import redirect_stdout
+
+        make_jar(
+            self.tmp / "a.jar",
+            {
+                "schemaVersion": 1,
+                "id": "mod_a",
+                "version": "1.0.0",
+                "recommends": {"optional_mod": "*"},
+            },
+        )
+        (self.tmp / "plain_lib.jar").write_bytes(make_nested_jar_bytes({"id": "unused"}))
+        with zipfile.ZipFile(self.tmp / "plain_lib.jar", "w") as zf:
+            zf.writestr("com/example/Lib.class", b"")
+
+        buf = _io.StringIO()
+        with redirect_stdout(buf):
+            rc = audit_mods.main([str(self.tmp), "--errors-only", "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(buf.getvalue())
+        self.assertEqual(data["messages"], [], data["messages"])
+
 
 if __name__ == "__main__":
     unittest.main()

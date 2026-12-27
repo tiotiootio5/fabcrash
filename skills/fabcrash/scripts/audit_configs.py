@@ -41,6 +41,64 @@ KNOWN_UNSUPPORTED_EXTENSIONS = {
 }
 
 
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
+def _strip_json_comments(text: str) -> tuple[str, bool]:
+    """Strip // and /* */ comments outside JSON string literals.
+
+    Returns (stripped_text, found_comment).
+    """
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_string = False
+    escape = False
+    found = False
+
+    while i < n:
+        ch = text[i]
+        if in_string:
+            out.append(ch)
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+            found = True
+            i += 2
+            while i < n and text[i] not in ("\n", "\r"):
+                i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "*":
+            found = True
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+            i = min(i + 2, n)
+        else:
+            out.append(ch)
+            i += 1
+
+    return "".join(out), found
+
+
 def iter_config_files(paths: list[Path]) -> list[Path]:
     result: list[Path] = []
     for path in paths:
@@ -111,9 +169,23 @@ def audit_file(path: Path) -> tuple[list[str], list[str], list[str]]:
         try:
             json.loads(text)
         except json.JSONDecodeError as exc:
-            errors.append(
-                f"[ERROR] {path}: invalid JSON (line {exc.lineno}, col {exc.colno}: {exc.msg})"
-            )
+            stripped, had_comments = _strip_json_comments(text)
+            if had_comments:
+                try:
+                    json.loads(stripped)
+                except json.JSONDecodeError as exc2:
+                    errors.append(
+                        f"[ERROR] {path}: invalid JSON even after stripping comments "
+                        f"(line {exc2.lineno}, col {exc2.colno}: {exc2.msg})"
+                    )
+                else:
+                    warnings.append(
+                        f"[WARNING] {path}: JSON contains comments (valid after stripping comments; strict JSON parsers may reject it)"
+                    )
+            else:
+                errors.append(
+                    f"[ERROR] {path}: invalid JSON (line {exc.lineno}, col {exc.colno}: {exc.msg})"
+                )
     elif is_options_txt:
         seen_keys: dict[str, int] = {}
         for lineno, line in enumerate(text.splitlines(), start=1):
@@ -145,6 +217,7 @@ def audit_file(path: Path) -> tuple[list[str], list[str], list[str]]:
 
 
 def main(argv: Iterable[str] | None = None) -> int:
+    _configure_stdio()
     parser = argparse.ArgumentParser(
         description=(
             "Read-only validator for Fabric config files (.json and .toml). "

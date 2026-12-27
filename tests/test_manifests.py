@@ -18,22 +18,30 @@ class TestManifestsAndDocs(unittest.TestCase):
 
         self.assertEqual(ag["name"], "fabcrash")
         self.assertEqual(claude["name"], "fabcrash")
-        self.assertNotIn("skills", claude)  # Claude Code rejects non-standard skills path field.
         self.assertEqual(market["plugins"][0]["name"], "fabcrash")
         self.assertEqual(market["plugins"][0]["source"], "./")
         self.assertEqual(codex["name"], "fabcrash")
         self.assertEqual(codex["skills"], "./skills")
+        self.assertNotIn("skills", claude)  # Claude Code rejects non-standard skills path field.
+
+        # Consistent version and description across all platform manifests.
+        self.assertEqual(ag["version"], claude["version"])
+        self.assertEqual(ag["version"], codex["version"])
+        self.assertEqual(ag["description"], claude["description"])
+        self.assertEqual(ag["description"], market["plugins"][0]["description"])
+        self.assertEqual(ag["description"], codex["description"])
 
     def test_referenced_files_exist(self) -> None:
         expected = [
-            "rules/AGENTS.md",
             "commands/fabcrash.md",
+            "rules/AGENTS.md",
             "skills/fabcrash/SKILL.md",
             "skills/fabcrash/references/crash-ledger-template.md",
             "skills/fabcrash/references/scripts.md",
             "skills/fabcrash/scripts/audit_mods.py",
             "skills/fabcrash/scripts/audit_configs.py",
             "skills/fabcrash/scripts/check_mrpack.py",
+            "skills/fabcrash/scripts/ledger.py",
             "skills/fabcrash/scripts/parse_log.py",
             "skills/fabcrash/scripts/triage.py",
             "skills/search-fabric/SKILL.md",

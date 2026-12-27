@@ -65,6 +65,20 @@ CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 SHUTDOWN_MARKERS = ("Stopping!", "Client shutdown", "Saved screenshot", "Sound engine stopped")
 TIMESTAMP_PREFIX_RE = re.compile(r"^\[\d{2}:\d{2}:\d{2}\]\s*")
+HIGH_PRIORITY_CATS = {"DEPENDENCY_ERROR", "MIXIN_FAILURE", "API_MISMATCH", "NATIVE_JVM_CRASH", "OUT_OF_MEMORY"}
+
+
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
+def is_high_priority(cat: str, line: str) -> bool:
+    return cat in HIGH_PRIORITY_CATS or "Caused by:" in line
 
 
 def normalize_for_dedup(line: str) -> str:
@@ -84,18 +98,29 @@ def parse_log_file(
     max_hits: int = 50,
     context_lines: int = 1,
 ) -> dict:
-    """Stream a log file and return structured diagnostic findings."""
+    """Stream a log file and return structured diagnostic findings.
+
+    High-priority crash lines (dependency, mixin, API mismatch, native/JVM, OOM,
+    and 'Caused by:') are always prioritized ahead of ordinary ERROR lines when
+    enforcing --max-hits.
+    """
     tail_buf: deque[tuple[int, str]] = deque(maxlen=max(tail, 0))
     prev_buf: deque[tuple[int, str]] = deque(maxlen=max(context_lines, 0))
 
     category_counts: Counter[str] = Counter()
     dedup_counts: Counter[str] = Counter()
-    selected: list[tuple[int, str, str]] = []  # (lineno, category_or_ctx, line)
+    high_hits: list[tuple[int, str, str]] = []
+    low_hits: list[tuple[int, str, str]] = []
     included_lines: set[int] = set()
     chain_remaining = 0
     post_context_remaining = 0
     total_lines = 0
     omitted_hits = 0
+
+    # Cap internal buffers generously to protect memory on huge logs while
+    # still preserving high-priority hits even after thousands of noise ERRORs.
+    high_cap = max(max_hits * 2, 100) if max_hits > 0 else 0
+    low_cap = max(max_hits, 50) if max_hits > 0 else 0
 
     with log_path.open("r", encoding="utf-8", errors="replace") as fh:
         for lineno, raw_line in enumerate(fh, start=1):
@@ -111,33 +136,63 @@ def parse_log_file(
                 dedup_counts[norm] += 1
 
                 if dedup_counts[norm] == 1:
-                    if len(selected) < max_hits:
-                        # Emit preceding context lines once.
-                        for plno, pline in prev_buf:
-                            if plno not in included_lines and len(selected) < max_hits:
-                                selected.append((plno, "CTX", pline))
-                                included_lines.add(plno)
-                        if lineno not in included_lines:
-                            selected.append((lineno, cat, line))
-                            included_lines.add(lineno)
-                        if "Caused by:" in line or cat in ("MIXIN_FAILURE", "API_MISMATCH"):
-                            chain_remaining = 3
-                        post_context_remaining = context_lines
+                    if is_high_priority(cat, line):
+                        if high_cap == 0 or len(high_hits) < high_cap:
+                            for plno, pline in prev_buf:
+                                if plno not in included_lines:
+                                    high_hits.append((plno, "CTX", pline))
+                                    included_lines.add(plno)
+                            if lineno not in included_lines:
+                                high_hits.append((lineno, cat, line))
+                                included_lines.add(lineno)
+                            if "Caused by:" in line or cat in ("MIXIN_FAILURE", "API_MISMATCH"):
+                                chain_remaining = 3
+                            post_context_remaining = context_lines
+                        else:
+                            omitted_hits += 1
                     else:
-                        omitted_hits += 1
+                        if low_cap == 0 or len(low_hits) < low_cap:
+                            if lineno not in included_lines:
+                                low_hits.append((lineno, cat, line))
+                                included_lines.add(lineno)
+                        else:
+                            omitted_hits += 1
             elif chain_remaining > 0 and line.strip():
-                if lineno not in included_lines and len(selected) < max_hits:
-                    selected.append((lineno, "CHAIN", line))
-                    included_lines.add(lineno)
+                if high_cap == 0 or len(high_hits) < high_cap:
+                    if lineno not in included_lines:
+                        high_hits.append((lineno, "CHAIN", line))
+                        included_lines.add(lineno)
                 chain_remaining -= 1
             elif post_context_remaining > 0:
-                if lineno not in included_lines and len(selected) < max_hits:
-                    selected.append((lineno, "CTX", line))
-                    included_lines.add(lineno)
+                if high_cap == 0 or len(high_hits) < high_cap:
+                    if lineno not in included_lines:
+                        high_hits.append((lineno, "CTX", line))
+                        included_lines.add(lineno)
                 post_context_remaining -= 1
 
             if context_lines > 0:
                 prev_buf.append((lineno, line))
+
+    # Select high-priority entries first (dropping CTX/CHAIN before core lines if needed),
+    # then fill any remaining quota with ordinary ERROR_LINE entries.
+    if max_hits > 0:
+        core_high = [h for h in high_hits if h[1] not in ("CTX", "CHAIN")]
+        aux_high = [h for h in high_hits if h[1] in ("CTX", "CHAIN")]
+        if len(core_high) >= max_hits:
+            chosen = core_high[:max_hits]
+            omitted_hits += (len(core_high) - max_hits) + len(aux_high) + len(low_hits)
+        else:
+            remaining = max_hits - len(core_high)
+            kept_aux = aux_high[:remaining]
+            omitted_hits += len(aux_high) - len(kept_aux)
+            remaining -= len(kept_aux)
+            kept_low = low_hits[:remaining]
+            omitted_hits += len(low_hits) - len(kept_low)
+            chosen = core_high + kept_aux + kept_low
+    else:
+        chosen = high_hits + low_hits
+
+    selected = sorted(chosen, key=lambda item: item[0])
 
     is_hs_err = log_path.name.startswith("hs_err_pid")
     if is_hs_err and "NATIVE_JVM_CRASH" not in category_counts:
@@ -149,7 +204,7 @@ def parse_log_file(
         c for c in category_counts if c != "ERROR_LINE"
     }
     possible_silent_exit = (
-        log_path.name in ("latest.log", "launcher_log.txt")
+        log_path.name in ("latest.log", "latestlog.txt", "launcher_log.txt")
         and total_lines > 0
         and not strong_categories
         and not saw_normal_shutdown
@@ -218,11 +273,43 @@ def build_assessment(result: dict) -> dict[str, list[str]]:
     }
 
 
+def _trim_json_payload(payload: dict, max_chars: int) -> str:
+    out = json.dumps(payload, separators=(",", ":"))
+    if max_chars <= 0 or len(out) <= max_chars:
+        return out
+
+    # Drop tail lines first.
+    while payload.get("tail") and len(json.dumps(payload, separators=(",", ":"))) > max_chars:
+        payload["tail"].pop(0)
+
+    # Drop lowest-priority selected items before touching high-priority crash causes.
+    def _drop_one_selected(predicate) -> bool:
+        selected: list[dict] = payload["selected"]
+        for idx in range(len(selected) - 1, -1, -1):
+            if predicate(selected[idx]):
+                selected.pop(idx)
+                payload["omitted_hits"] = int(payload["omitted_hits"]) + 1
+                return True
+        return False
+
+    while len(json.dumps(payload, separators=(",", ":"))) > max_chars:
+        if _drop_one_selected(lambda it: it["tag"] in ("CTX", "CHAIN")):
+            continue
+        if _drop_one_selected(lambda it: not is_high_priority(str(it["tag"]), str(it["text"]))):
+            continue
+        if _drop_one_selected(lambda _it: True):
+            continue
+        break
+
+    return json.dumps(payload, separators=(",", ":"))
+
+
 def main(argv: Iterable[str] | None = None) -> int:
+    _configure_stdio()
     parser = argparse.ArgumentParser(
         description=(
             "Extract actionable lines, exception chains, and tail context from "
-            "latest.log, launcher_log.txt, crash reports, or hs_err_pid logs."
+            "latest.log, latestlog.txt, launcher_log.txt, crash reports, or hs_err_pid logs."
         )
     )
     parser.add_argument("log_file", type=Path, help="Path to log file or crash report")
@@ -300,46 +387,63 @@ def main(argv: Iterable[str] | None = None) -> int:
             "omitted_hits": result["omitted_hits"],
             "tail": [{"line": lineno, "text": line} for lineno, line in result["tail"]],
         }
-        out = json.dumps(payload, separators=(",", ":"))
-        if args.max_chars > 0 and len(out) > args.max_chars:
-            # Trim tail then selected items so JSON stays valid under the budget.
-            payload["tail"] = payload["tail"][-5:]
-            while len(json.dumps(payload, separators=(",", ":"))) > args.max_chars and payload["selected"]:
-                payload["selected"].pop()
-                payload["omitted_hits"] = int(payload["omitted_hits"]) + 1
-            out = json.dumps(payload, separators=(",", ":"))
-        print(out)
+        print(_trim_json_payload(payload, args.max_chars))
         return 0
 
-    lines_out: list[str] = [f"== {result['name']} ({result['total_lines']} lines, {total_matches} matched line(s)) =="]
-    lines_out.append("--- Assessment ---")
-    for label, key in (
-        ("Confirmed evidence", "confirmed"),
-        ("Probable cause", "probable"),
-        ("Possible contributing factors", "contributing"),
-        ("Unknown / caution", "unknown"),
-    ):
-        for item in assessment[key]:
-            lines_out.append(f"  - {label}: {item}")
+    def _render_text(selected_items: list[tuple[int, str, str]], tail_items: list[tuple[int, str]], omitted: int) -> str:
+        lines_out: list[str] = [f"== {result['name']} ({result['total_lines']} lines, {total_matches} matched line(s)) =="]
+        lines_out.append("--- Assessment ---")
+        for label, key in (
+            ("Confirmed evidence", "confirmed"),
+            ("Probable cause", "probable"),
+            ("Possible contributing factors", "contributing"),
+            ("Unknown / caution", "unknown"),
+        ):
+            for item in assessment[key]:
+                lines_out.append(f"  - {label}: {item}")
 
-    if result["selected"]:
-        lines_out.append("--- Actionable Lines (deduplicated) ---")
-        for lineno, tag, line in result["selected"]:
-            norm = normalize_for_dedup(line)
-            repeats = dedup_counts.get(norm, 1) if tag not in ("CTX", "CHAIN") else 1
-            suffix = f"  [x{repeats}]" if repeats > 1 else ""
-            lines_out.append(f"L{lineno} [{tag}]: {line}{suffix}")
-        if result["omitted_hits"] > 0:
-            lines_out.append(f"... ({result['omitted_hits']} additional matching line(s) omitted; increase --max-hits to view)")
+        if selected_items:
+            lines_out.append("--- Actionable Lines (deduplicated) ---")
+            for lineno, tag, line in selected_items:
+                norm = normalize_for_dedup(line)
+                repeats = dedup_counts.get(norm, 1) if tag not in ("CTX", "CHAIN") else 1
+                suffix = f"  [x{repeats}]" if repeats > 1 else ""
+                lines_out.append(f"L{lineno} [{tag}]: {line}{suffix}")
+            if omitted > 0:
+                lines_out.append(f"... ({omitted} additional matching line(s) omitted; increase --max-hits to view)")
 
-    if result["tail"]:
-        lines_out.append(f"--- Tail (last {len(result['tail'])} lines) ---")
-        for lineno, line in result["tail"]:
-            lines_out.append(f"L{lineno}: {line}")
+        if tail_items:
+            lines_out.append(f"--- Tail (last {len(tail_items)} lines) ---")
+            for lineno, line in tail_items:
+                lines_out.append(f"L{lineno}: {line}")
+        return "\n".join(lines_out)
 
-    rendered = "\n".join(lines_out)
+    sel_items = list(result["selected"])
+    tail_items = list(result["tail"])
+    omitted_count = int(result["omitted_hits"])
+    rendered = _render_text(sel_items, tail_items, omitted_count)
     if args.max_chars > 0 and len(rendered) > args.max_chars:
-        rendered = rendered[: args.max_chars].rstrip() + "\n... [truncated; use --lines START-END to drill down]"
+        while tail_items and len(rendered) > args.max_chars:
+            tail_items.pop(0)
+            rendered = _render_text(sel_items, tail_items, omitted_count)
+        for pred in (
+            lambda it: it[1] in ("CTX", "CHAIN"),
+            lambda it: not is_high_priority(it[1], it[2]),
+            lambda _it: True,
+        ):
+            while len(rendered) > args.max_chars:
+                removed = False
+                for idx in range(len(sel_items) - 1, -1, -1):
+                    if pred(sel_items[idx]):
+                        sel_items.pop(idx)
+                        omitted_count += 1
+                        removed = True
+                        break
+                if not removed:
+                    break
+                rendered = _render_text(sel_items, tail_items, omitted_count)
+        if len(rendered) > args.max_chars:
+            rendered = rendered[: args.max_chars].rstrip() + "\n... [truncated; use --lines START-END to drill down]"
     print(rendered)
 
     return 0

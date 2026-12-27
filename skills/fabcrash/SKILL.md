@@ -5,15 +5,18 @@ description: Diagnose Minecraft Fabric modpack crashes, audit mod conflicts/conf
 
 # fabcrash
 
-Read-only workflow for **Minecraft Fabric** modpacks. Never execute JARs, never minify configs, and prefer `--json` (compact single-line output). See [references/scripts.md](references/scripts.md) for all script flags.
+Read-only workflow for **Minecraft Fabric** modpacks across **Windows, Linux, macOS, and Android launcher folders (e.g., PojavLauncher)**. Never execute JARs, never minify configs, and prefer `--json` (compact single-line output). Only `ledger.py` may write a file (`crashes.md`).
+
+On **Windows**, use `py -3` or `python` instead of `python3`. Invoke scripts by path relative to this plugin folder so they work from any working directory. See [references/scripts.md](references/scripts.md) for flags and verified launcher paths.
 
 ## 1. Pick the Right Script First
 
-- **Full auto sweep:** `python3 skills/fabcrash/scripts/triage.py [dir] [--mc-version X.Y.Z]`
-- **Crash / log:** `python3 skills/fabcrash/scripts/parse_log.py <file> --json` (use `--lines START-END` to drill down instead of reading the whole file)
-- **Mods folder:** `python3 skills/fabcrash/scripts/audit_mods.py <mods_dir> [--mc-version X.Y.Z] --errors-only --json`
-- **Configs:** `python3 skills/fabcrash/scripts/audit_configs.py <path> --json` (`[UNSUPPORTED]` hidden by default; pass `--show-unsupported` only when needed)
-- **MRPACK:** `python3 skills/fabcrash/scripts/check_mrpack.py <pack.mrpack> --errors-only --json`
+- **Full auto sweep:** `python3 <plugin>/skills/fabcrash/scripts/triage.py [dir] [--mc-version X.Y.Z]` (checks `.minecraft/`, `minecraft/`, and PojavLauncher `latestlog.txt`)
+- **Crash / log:** `python3 <plugin>/skills/fabcrash/scripts/parse_log.py <file> --json` (use `--lines START-END` to drill down instead of reading the whole file)
+- **Mods folder:** `python3 <plugin>/skills/fabcrash/scripts/audit_mods.py <mods_dir> [--mc-version X.Y.Z] --errors-only --json`
+- **Configs:** `python3 <plugin>/skills/fabcrash/scripts/audit_configs.py <path> --json` (`[UNSUPPORTED]` hidden by default; pass `--show-unsupported` only when needed)
+- **MRPACK:** `python3 <plugin>/skills/fabcrash/scripts/check_mrpack.py <pack.mrpack> --errors-only --json`
+- **Save resolved crash:** `python3 <plugin>/skills/fabcrash/scripts/ledger.py [crashes.md] --mc-version ... --loader ... --mod ... --scope Universal|Hardware --root-cause ... --fix ... --evidence ...`
 
 ## 2. Classify the Failure
 
@@ -23,6 +26,8 @@ Read-only workflow for **Minecraft Fabric** modpacks. Never execute JARs, never 
 4. **Native GPU / Driver (`hs_err_pid*.log`):** `SIGSEGV` / `EXCEPTION_ACCESS_VIOLATION` in OpenGL/Vulkan/GLFW/OpenAL libs.
 5. **Silent Exit:** truncated log without normal shutdown marker — check OOM kills, native crashes, or threaded input mods.
 
+Whenever a crash, conflict, or version issue is found, **automatically activate `search-fabric`** (`skills/search-fabric/SKILL.md`) to search official/community sources and read the mod's GitHub repo flow (mixins, target classes, deps, recent commits) relentlessly — do **not** wait for the user to invoke a search command.
+
 ## 3. Safe Fix Order
 
 - **Channel priority:** latest stable `release` over `beta`/`alpha`.
@@ -31,7 +36,7 @@ Read-only workflow for **Minecraft Fabric** modpacks. Never execute JARs, never 
 
 ## 4. Crash Ledger (`crashes.md`)
 
-When a crash is resolved, log it with the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md). Check for an existing row matching `MC Version`, `Mod & Version`, and `Root Cause` before appending. In chat-only environments without disk write access, output the Markdown row in chat.
+When a crash is resolved, record it using `scripts/ledger.py` (which enforces the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md) and rejects duplicate `(MC Version, Mod & Version, Root Cause)` rows). In chat-only environments without disk write access, output the Markdown row in chat.
 
 ## 5. Output Style
 

@@ -199,8 +199,9 @@ def _eval_single_predicate(version: SemanticVersion, token: str) -> bool | None:
     if not rhs:
         return None
 
-    # Wildcard (only valid with '=' or no operator).
-    if any(ch in rhs for ch in ("*", "x", "X")):
+    # Wildcard (only valid with '=' or no operator, and only in core version before '-' or '+').
+    core_rhs = rhs.split("+", 1)[0].split("-", 1)[0]
+    if any(ch in core_rhs for ch in ("*", "x", "X")):
         if op != "=":
             return None
         return _eval_wildcard(version, rhs)
@@ -354,27 +355,43 @@ def read_fabric_mod_json(zf: zipfile.ZipFile) -> dict | None:
     return data
 
 
-def _collect_nested_mod_ids(zf: zipfile.ZipFile) -> dict[str, list[tuple[str, str]]]:
-    """Read metadata of bundled JiJ jars under META-INF/jars/ without extracting to disk."""
+def _collect_nested_mod_ids(
+    zf: zipfile.ZipFile,
+    max_depth: int = 4,
+    _depth: int = 0,
+    _prefix: str = "",
+) -> dict[str, list[tuple[str, str]]]:
+    """Recursively read metadata of bundled JiJ jars under META-INF/jars/ without extracting."""
     import io
 
     nested: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    if _depth >= max_depth:
+        return nested
+
     for member in zf.namelist():
         if not (member.startswith("META-INF/jars/") and member.endswith(".jar")):
             continue
+        label = f"{_prefix}!/{member}" if _prefix else member
         try:
             jar_bytes = zf.read(member)
             with zipfile.ZipFile(io.BytesIO(jar_bytes), "r") as nzf:
                 meta = read_fabric_mod_json(nzf)
-                if not meta:
-                    continue
-                nid = str(meta.get("id", "")).strip()
-                nver = str(meta.get("version", "")).strip()
-                if nid:
-                    nested[nid].append((member, nver))
-                for prov in meta.get("provides", []) or []:
-                    if isinstance(prov, str) and prov.strip():
-                        nested[prov.strip()].append((member, nver))
+                if meta:
+                    nid = str(meta.get("id", "")).strip()
+                    nver = str(meta.get("version", "")).strip()
+                    if nid:
+                        nested[nid].append((label, nver))
+                    for prov in meta.get("provides", []) or []:
+                        if isinstance(prov, str) and prov.strip():
+                            nested[prov.strip()].append((label, nver))
+                deeper = _collect_nested_mod_ids(
+                    nzf,
+                    max_depth=max_depth,
+                    _depth=_depth + 1,
+                    _prefix=label,
+                )
+                for d_id, d_entries in deeper.items():
+                    nested[d_id].extend(d_entries)
         except (zipfile.BadZipFile, json.JSONDecodeError, ValueError, KeyError):
             continue
     return nested
@@ -642,7 +659,20 @@ def audit_mods_dir(
     return errors, warnings, len(mod_entries), messages
 
 
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
+ERROR_TAGS = ("[ERROR]", "[DUPLICATE]", "[MC_INCOMPATIBLE]", "[MISSING_DEP]", "[DEP_MISMATCH]", "[BREAKS]")
+
+
 def main(argv: Iterable[str] | None = None) -> int:
+    _configure_stdio()
     parser = argparse.ArgumentParser(
         description=(
             "Audit a Fabric mods/ directory for duplicates, dependency/conflict constraints, "
@@ -670,7 +700,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument(
         "--errors-only",
         action="store_true",
-        help="Omit warning/indicator messages (still counted in summary)",
+        help="Show only error messages (omit warnings, indicators, and info lines)",
     )
     parser.add_argument(
         "--max-items",
@@ -701,7 +731,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     jar_count = len(list(args.mods_dir.glob("*.jar")))
     filtered = [
         m for m in messages
-        if not args.errors_only or not any(tag in m for tag in ("WARNING", "CONFLICT", "INDICATOR:LOW", "INTERMEDIARY", "_UNKNOWN"))
+        if not args.errors_only or m.startswith(ERROR_TAGS)
     ]
     shown = filtered[: args.max_items] if args.max_items > 0 else filtered
     omitted = len(filtered) - len(shown)
