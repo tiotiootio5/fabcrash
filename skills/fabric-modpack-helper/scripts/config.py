@@ -42,16 +42,7 @@ def iter_files(paths: list[Path], extensions: set[str] | None = None) -> list[Pa
     return result
 
 
-def has_trailing_blank_line(raw: bytes) -> bool:
-    if not raw:
-        return False
-    if raw.endswith((b"\n\n", b"\r\n\r\n", b"\n\r\n", b"\r\n\n")):
-        return True
-    lines = raw.splitlines()
-    return bool(lines and lines[-1].strip() == b"")
-
-
-def check_file(path: Path, strict_eof: bool = False) -> list[str]:
+def check_file(path: Path) -> list[str]:
     errors: list[str] = []
     raw = path.read_bytes()
 
@@ -66,9 +57,6 @@ def check_file(path: Path, strict_eof: bool = False) -> list[str]:
     except UnicodeDecodeError as exc:
         errors.append(f"invalid UTF-8 ({exc})")
         return errors
-
-    if strict_eof and has_trailing_blank_line(raw_no_bom):
-        errors.append("trailing blank line at EOF")
 
     suffix = path.suffix.lower()
     if suffix == ".json":
@@ -134,7 +122,6 @@ def main() -> int:
 
     p_check = sub.add_parser("check", help="Validate UTF-8 No-BOM, JSON syntax, and multi-line TOML")
     p_check.add_argument("paths", nargs="+", type=Path, help="Files or directories to check")
-    p_check.add_argument("--strict-eof", action="store_true", help="Fail on trailing blank lines at EOF")
 
     p_fmt = sub.add_parser("format", help="Pretty-print .json files (UTF-8 No-BOM)")
     p_fmt.add_argument("paths", nargs="+", type=Path, help="JSON files or directories")
@@ -156,7 +143,7 @@ def main() -> int:
         files = iter_files(args.paths)
         failed = 0
         for file_path in files:
-            errs = check_file(file_path, strict_eof=args.strict_eof)
+            errs = check_file(file_path)
             if errs:
                 failed += 1
                 print(f"[FAIL] {file_path}: {'; '.join(errs)}")

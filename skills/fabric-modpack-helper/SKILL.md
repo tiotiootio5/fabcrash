@@ -43,7 +43,7 @@ Do not create `crashes.md` automatically unless requested.
 - **Encoding:** Save text configs, JSON, TOML, and Markdown files as **UTF-8 without BOM**.
 - **Readable formatting by default:** Keep JSON, JSON5, and TOML in normal, readable multi-line formatting. Only use compact/single-line JSON when the **user explicitly requests** it; otherwise follow this plugin default.
 - **TOML:** Keep `.toml` files **multi-line** and syntactically valid.
-- **Config tool:** Run `scripts/config.py check <config_dir>` to validate encoding, JSON syntax, and multi-line TOML (add `--strict-eof` if you also want to flag trailing blank lines). Use `scripts/config.py format <path>` for pretty-printed JSON, or `scripts/config.py compact <path>` only when explicitly requested.
+- **Config tool:** Run `scripts/config.py check <config_dir>` to validate UTF-8 No-BOM encoding, JSON syntax, and multi-line TOML. Use `scripts/config.py format <path>` for pretty-printed JSON, or `scripts/config.py compact <path>` only when explicitly requested.
 - **Modrinth `.mrpack` validation:** Run `scripts/mrpack.py <pack.mrpack>` to verify every `files[]` entry in `modrinth.index.json` has valid `fileSize`, `hashes.sha1`, and `hashes.sha512`.
 - **Factual `.mrpack` changelogs:** Diff old vs new `modrinth.index.json` `files[]` paths and versions directly; never guess or invent changes.
 
@@ -53,7 +53,7 @@ All scripts use Python 3 stdlib only (no external packages, no network calls):
 
 - `scripts/diagnose.py <path> [...] [--max-hits N]` — classify `latest.log`, `crash-reports/`, and `hs_err_pid*.log`.
 - `scripts/mods.py <mods_dir> [--intermediary <jar>]` — duplicate mod IDs, `breaks`/`conflicts`, and optional intermediary symbol audit.
-- `scripts/config.py check|format|compact <path> [...]` — validate configs (`--strict-eof` optional), pretty-print JSON, or compact JSON only when explicitly requested.
+- `scripts/config.py check|format|compact <path> [...]` — validate configs (UTF-8 No-BOM, JSON, multi-line TOML), pretty-print JSON, or compact JSON only when explicitly requested.
 - `scripts/mrpack.py <pack.mrpack|modrinth.index.json>` — validate `modrinth.index.json` `files[]` sizes and SHA-1/SHA-512 hashes.
 - `references/crash-ledger-template.md` — optional blank `crashes.md` template table.
 
