@@ -7,7 +7,7 @@ Find the real cause of a Minecraft Fabric crash before your AI agent blames the 
 ![Version](https://img.shields.io/badge/Version-1.2.0-0969da)
 ![Python](https://img.shields.io/badge/Python-3.11%E2%80%933.13%20stdlib-3776AB?logo=python&logoColor=white)
 ![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-1f2937)
-![Tests](https://img.shields.io/badge/Tests-61%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/Tests-64%20passing-2ea44f)
 ![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red)
 
 ## Try It in 5 Seconds
@@ -121,7 +121,7 @@ Copy `skills/fabcrash` and `skills/search-fabcrash` into `.agents/skills/` (or `
 python3 -m unittest discover -s tests -v
 ```
 
-Currently **61/61 tests pass** using Python stdlib only. GitHub Actions CI runs manifest validation, Python syntax checks, and the full unittest suite across `ubuntu-latest`, `windows-latest`, and `macos-latest` on Python 3.11, 3.12, and 3.13.
+Currently **64/64 tests pass** using Python stdlib only. GitHub Actions CI runs manifest validation, Python syntax checks, and the full unittest suite across `ubuntu-latest`, `windows-latest`, and `macos-latest` on Python 3.11, 3.12, and 3.13.
 
 ## Structure
 
@@ -153,7 +153,7 @@ fabcrash/
 │   │       └── triage.py
 │   └── search-fabcrash/
 │       └── SKILL.md
-└── tests/                                   # 61 unittest cases (stdlib only)
+└── tests/                                   # 64 unittest cases (stdlib only)
 ```
 
 ## Issues & Feedback

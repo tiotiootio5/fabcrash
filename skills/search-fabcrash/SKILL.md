@@ -7,11 +7,11 @@ description: Automatic research brain for Minecraft Fabric crashes, conflicts, a
 
 This is **not** a manual slash command. Treat it as an automatic instinct whenever diagnosing a Fabric crash, conflict, or compatibility issue — start searching immediately without waiting for the user to ask.
 
-Uses `skills/fabcrash/scripts/reach.py` (stdlib-only, zero API keys, read-only HTTP `GET` to allowlisted Modrinth/GitHub endpoints) when shell network access is available, and falls back to the host agent's native web search/fetch tools otherwise:
+Uses `skills/fabcrash/scripts/reach.py` (stdlib-only, zero API keys, read-only HTTP `GET` to allowlisted Modrinth/GitHub endpoints) when shell network access is available, and falls back to the host agent's native web search/fetch tools whenever `reach.py` is unavailable, returns `ok: false`, or includes `meta.partial_errors`. On **Windows**, use `py -3` or `python` instead of `python3`. On **Android**, Python is available via environments like **Termux**; launcher data folders (e.g., PojavLauncher, Zalith Launcher) do not by themselves include Python.
 - `python3 <plugin>/skills/fabcrash/scripts/reach.py modrinth search "<mod>" --mc <mc>`
 - `python3 <plugin>/skills/fabcrash/scripts/reach.py modrinth versions <slug> --mc <mc> --channel release`
 - `python3 <plugin>/skills/fabcrash/scripts/reach.py github issues <owner/repo> "<keywords>" --state all`
-- `python3 <plugin>/skills/fabcrash/scripts/reach.py github read <owner/repo> <path> --ref main`
+- `python3 <plugin>/skills/fabcrash/scripts/reach.py github read <owner/repo> <path>` (auto-detects the repo's default branch; pass `--ref <branch>` to override)
 - `python3 <plugin>/skills/fabcrash/scripts/reach.py doctor`
 
 ## Automatic Escalation Loop

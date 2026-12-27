@@ -51,11 +51,15 @@ python3 skills/fabcrash/scripts/triage.py [workspace_dir] [--mc-version X.Y.Z] [
 python3 skills/fabcrash/scripts/reach.py modrinth search "<query>" [--mc X.Y.Z] [--loader fabric] [--limit 5]
 python3 skills/fabcrash/scripts/reach.py modrinth versions <slug> [--mc X.Y.Z] [--loader fabric] [--channel release|beta|alpha] [--limit 5]
 python3 skills/fabcrash/scripts/reach.py github issues <owner/repo> "<query>" [--state all|open|closed] [--limit 5]
-python3 skills/fabcrash/scripts/reach.py github read <owner/repo> <path> [--ref main]
+python3 skills/fabcrash/scripts/reach.py github read <owner/repo> <path> [--ref <branch>]
 python3 skills/fabcrash/scripts/reach.py doctor
 ```
-- Optional read-only HTTP `GET` lookup CLI inspired by Agent-Reach (uniform JSON envelope: `{schema_version, ok, channel, action, backend, items, meta, error}`, `meta.untrusted: true`).
+- Optional read-only HTTP `GET` lookup CLI inspired by Agent-Reach (uniform ASCII-safe JSON envelope: `{schema_version, ok, channel, action, backend, items, meta, error}`, `meta.untrusted: true`).
+- `github issues` runs separate `is:issue` and `is:pull-request` queries, merges and sorts by `updated_at` descending, slices to `--limit`, and keeps partial results in `items` while reporting any failed qualifier in `meta.partial_errors`.
+- `github read` omits `--ref` by default and resolves the repository's `default_branch` via `api.github.com/repos/<owner>/<repo>`.
+- HTTP `422` maps to `INVALID_QUERY`, `403`/`429` to `RATE_LIMITED` (preserving GitHub's original message). When Modrinth or GitHub cannot be reached, output includes a `fallback` hint to use the host agent's native web search/fetch tools.
 - Stdlib only, zero API keys, zero cookies/browser access, allowlisted HTTPS hosts only (`api.modrinth.com`, `api.github.com`, `raw.githubusercontent.com`), 10s timeout, 1 MiB response cap, `--max-chars 4000` default.
+- **Platform notes:** On Windows, replace `python3` with `py -3` or `python`. On Android, running Python requires an environment such as **Termux**; launcher folders (e.g., PojavLauncher, Zalith Launcher) do not by themselves include Python.
 
 ## Verified Official Launcher Paths
 
