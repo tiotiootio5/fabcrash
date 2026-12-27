@@ -198,9 +198,20 @@ def main(argv: Iterable[str] | None = None) -> int:
         help="Return non-zero exit code on warnings as well as errors",
     )
     parser.add_argument(
+        "--errors-only",
+        action="store_true",
+        help="Omit warning lines from output (still counted in summary)",
+    )
+    parser.add_argument(
+        "--max-items",
+        type=int,
+        default=30,
+        help="Max error/warning entries to emit (default: 30, 0=unlimited)",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
-        help="Emit machine-readable JSON output",
+        help="Emit compact machine-readable JSON output",
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -223,23 +234,34 @@ def main(argv: Iterable[str] | None = None) -> int:
         if isinstance(index, dict) and isinstance(index.get("files"), list)
         else 0
     )
+    shown_warnings = [] if args.errors_only else warnings
+    limit = args.max_items if args.max_items > 0 else None
+    out_errors = errors[:limit] if limit else errors
+    out_warnings = shown_warnings[:limit] if limit else shown_warnings
+    omitted_e = len(errors) - len(out_errors)
+    omitted_w = len(shown_warnings) - len(out_warnings)
+
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "target": args.target.name,
-                    "file_count": file_count,
-                    "errors": errors,
-                    "warnings": warnings,
-                },
-                indent=2,
-            )
-        )
+        payload: dict[str, object] = {
+            "target": args.target.name,
+            "file_count": file_count,
+            "error_count": len(errors),
+            "warning_count": len(warnings),
+            "errors": out_errors,
+            "warnings": out_warnings,
+        }
+        if omitted_e or omitted_w:
+            payload["omitted"] = {"errors": omitted_e, "warnings": omitted_w}
+        print(json.dumps(payload, separators=(",", ":")))
     else:
-        for err in errors:
+        for err in out_errors:
             print(f"[ERROR] {err}")
-        for warn in warnings:
+        if omitted_e:
+            print(f"... (+{omitted_e} more error(s))")
+        for warn in out_warnings:
             print(f"[WARNING] {warn}")
+        if omitted_w:
+            print(f"... (+{omitted_w} more warning(s))")
         print(
             f"Validated {args.target.name}: {file_count} files[] entry/entries, "
             f"{len(errors)} error(s), {len(warnings)} warning(s)."

@@ -226,15 +226,41 @@ def main(argv: Iterable[str] | None = None) -> int:
         )
     )
     parser.add_argument("log_file", type=Path, help="Path to log file or crash report")
-    parser.add_argument("--tail", type=int, default=20, help="Number of tail lines to include (default: 20)")
-    parser.add_argument("--max-hits", type=int, default=50, help="Maximum selected lines to print (default: 50)")
+    parser.add_argument("--tail", type=int, default=10, help="Number of tail lines to include (default: 10)")
+    parser.add_argument("--max-hits", type=int, default=25, help="Maximum selected lines to print (default: 25)")
     parser.add_argument("--context", type=int, default=1, help="Context lines around matched errors (default: 1)")
-    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
+    parser.add_argument("--max-chars", type=int, default=4000, help="Soft character cap for output (default: 4000, 0=unlimited)")
+    parser.add_argument("--lines", type=str, default=None, help="Read exact line range START-END (drill-down mode)")
+    parser.add_argument("--json", action="store_true", help="Emit compact machine-readable JSON output")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     if not args.log_file.is_file():
         print(f"ERROR: log file not found: {args.log_file}", file=sys.stderr)
         return 1
+
+    if args.lines:
+        m = re.fullmatch(r"(\d+)-(\d+)", args.lines.strip())
+        if not m or int(m.group(1)) < 1 or int(m.group(2)) < int(m.group(1)):
+            print(f"ERROR: invalid --lines range '{args.lines}' (expected START-END)", file=sys.stderr)
+            return 1
+        start, end = int(m.group(1)), int(m.group(2))
+        sliced: list[dict[str, object]] = []
+        try:
+            with args.log_file.open("r", encoding="utf-8", errors="replace") as fh:
+                for lineno, raw_line in enumerate(fh, start=1):
+                    if lineno > end:
+                        break
+                    if lineno >= start:
+                        sliced.append({"line": lineno, "text": raw_line.rstrip("\r\n")})
+        except OSError as exc:
+            print(f"ERROR: failed to read {args.log_file}: {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps({"name": args.log_file.name, "range": f"{start}-{end}", "lines": sliced}, separators=(",", ":")))
+        else:
+            for item in sliced:
+                print(f"L{item['line']}: {item['text']}")
+        return 0
 
     try:
         result = parse_log_file(
@@ -274,12 +300,19 @@ def main(argv: Iterable[str] | None = None) -> int:
             "omitted_hits": result["omitted_hits"],
             "tail": [{"line": lineno, "text": line} for lineno, line in result["tail"]],
         }
-        print(json.dumps(payload, indent=2))
+        out = json.dumps(payload, separators=(",", ":"))
+        if args.max_chars > 0 and len(out) > args.max_chars:
+            # Trim tail then selected items so JSON stays valid under the budget.
+            payload["tail"] = payload["tail"][-5:]
+            while len(json.dumps(payload, separators=(",", ":"))) > args.max_chars and payload["selected"]:
+                payload["selected"].pop()
+                payload["omitted_hits"] = int(payload["omitted_hits"]) + 1
+            out = json.dumps(payload, separators=(",", ":"))
+        print(out)
         return 0
 
-    print(f"== {result['name']} ({result['total_lines']} lines, {total_matches} matched line(s)) ==")
-
-    print("--- Assessment ---")
+    lines_out: list[str] = [f"== {result['name']} ({result['total_lines']} lines, {total_matches} matched line(s)) =="]
+    lines_out.append("--- Assessment ---")
     for label, key in (
         ("Confirmed evidence", "confirmed"),
         ("Probable cause", "probable"),
@@ -287,22 +320,27 @@ def main(argv: Iterable[str] | None = None) -> int:
         ("Unknown / caution", "unknown"),
     ):
         for item in assessment[key]:
-            print(f"  - {label}: {item}")
+            lines_out.append(f"  - {label}: {item}")
 
     if result["selected"]:
-        print("--- Actionable Lines (deduplicated) ---")
+        lines_out.append("--- Actionable Lines (deduplicated) ---")
         for lineno, tag, line in result["selected"]:
             norm = normalize_for_dedup(line)
             repeats = dedup_counts.get(norm, 1) if tag not in ("CTX", "CHAIN") else 1
             suffix = f"  [x{repeats}]" if repeats > 1 else ""
-            print(f"L{lineno} [{tag}]: {line}{suffix}")
+            lines_out.append(f"L{lineno} [{tag}]: {line}{suffix}")
         if result["omitted_hits"] > 0:
-            print(f"... ({result['omitted_hits']} additional matching line(s) omitted; increase --max-hits to view)")
+            lines_out.append(f"... ({result['omitted_hits']} additional matching line(s) omitted; increase --max-hits to view)")
 
     if result["tail"]:
-        print(f"--- Tail (last {len(result['tail'])} lines) ---")
+        lines_out.append(f"--- Tail (last {len(result['tail'])} lines) ---")
         for lineno, line in result["tail"]:
-            print(f"L{lineno}: {line}")
+            lines_out.append(f"L{lineno}: {line}")
+
+    rendered = "\n".join(lines_out)
+    if args.max_chars > 0 and len(rendered) > args.max_chars:
+        rendered = rendered[: args.max_chars].rstrip() + "\n... [truncated; use --lines START-END to drill down]"
+    print(rendered)
 
     return 0
 

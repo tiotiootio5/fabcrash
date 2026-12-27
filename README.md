@@ -103,7 +103,7 @@ cp -R skills/fabcrash skills/search-fabric ~/.codex/skills/
 
 > **Token Warning:** Running `/fabcrash auto` (or changing `alwaysApply` to `true`) enables automatic Fabric checks across the session and **can drain extra tokens**, especially in long chats. Use targeted commands like `/fabcrash latest.log` when you want the lowest token usage.
 
-All four scripts support `--json` for compact agent parsing.
+All four scripts support `--json` (compact single-line output), and `parse_log.py` supports `--lines START-END` plus `--max-chars`. For `/fabcrash auto`, `skills/fabcrash/scripts/triage.py` runs all matching checks in one compact call.
 
 ## Run Tests
 

@@ -668,9 +668,20 @@ def main(argv: Iterable[str] | None = None) -> int:
         help="Return non-zero exit code on warnings as well as errors",
     )
     parser.add_argument(
+        "--errors-only",
+        action="store_true",
+        help="Omit warning/indicator messages (still counted in summary)",
+    )
+    parser.add_argument(
+        "--max-items",
+        type=int,
+        default=30,
+        help="Max messages to emit (default: 30, 0=unlimited)",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
-        help="Emit machine-readable JSON output",
+        help="Emit compact machine-readable JSON output",
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -688,22 +699,29 @@ def main(argv: Iterable[str] | None = None) -> int:
         intermediary_path=args.intermediary,
     )
     jar_count = len(list(args.mods_dir.glob("*.jar")))
+    filtered = [
+        m for m in messages
+        if not args.errors_only or not any(tag in m for tag in ("WARNING", "CONFLICT", "INDICATOR:LOW", "INTERMEDIARY", "_UNKNOWN"))
+    ]
+    shown = filtered[: args.max_items] if args.max_items > 0 else filtered
+    omitted = len(filtered) - len(shown)
+
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "jars": jar_count,
-                    "mods": mod_count,
-                    "errors": errors,
-                    "warnings": warnings,
-                    "messages": messages,
-                },
-                indent=2,
-            )
-        )
+        payload: dict[str, object] = {
+            "jars": jar_count,
+            "mods": mod_count,
+            "errors": errors,
+            "warnings": warnings,
+            "messages": shown,
+        }
+        if omitted:
+            payload["omitted_messages"] = omitted
+        print(json.dumps(payload, separators=(",", ":")))
     else:
-        for line in messages:
+        for line in shown:
             print(line)
+        if omitted:
+            print(f"... (+{omitted} more message(s))")
         print(
             f"Audited {jar_count} jar(s), {mod_count} Fabric mod(s), "
             f"{errors} error(s), {warnings} warning(s)."

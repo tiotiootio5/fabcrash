@@ -160,12 +160,17 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument(
         "--quiet-unsupported",
         action="store_true",
-        help="Suppress per-file [UNSUPPORTED] lines (still counted in summary)",
+        help="(Default behavior; kept for compatibility) Suppress per-file [UNSUPPORTED] lines",
+    )
+    parser.add_argument(
+        "--show-unsupported",
+        action="store_true",
+        help="Include per-file [UNSUPPORTED] lines (hidden by default to save tokens)",
     )
     parser.add_argument(
         "--json",
         action="store_true",
-        help="Emit machine-readable JSON output",
+        help="Emit compact machine-readable JSON output",
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -187,23 +192,21 @@ def main(argv: Iterable[str] | None = None) -> int:
         all_unsupported.extend(unsup)
 
     if args.json:
-        print(
-            json.dumps(
-                {
-                    "audited": len(files),
-                    "errors": all_errors,
-                    "warnings": all_warnings,
-                    "unsupported": all_unsupported,
-                },
-                indent=2,
-            )
-        )
+        payload: dict[str, object] = {
+            "audited": len(files),
+            "errors": all_errors,
+            "warnings": all_warnings,
+            "unsupported_count": len(all_unsupported),
+        }
+        if args.show_unsupported and not args.quiet_unsupported:
+            payload["unsupported"] = all_unsupported
+        print(json.dumps(payload, separators=(",", ":")))
     else:
         for line in all_errors:
             print(line)
         for line in all_warnings:
             print(line)
-        if not args.quiet_unsupported:
+        if args.show_unsupported and not args.quiet_unsupported:
             for line in all_unsupported:
                 print(line)
 
