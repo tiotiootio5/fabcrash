@@ -2,9 +2,9 @@
 
 Find the real cause of a Minecraft Fabric crash before your AI agent blames the last mod in the log.
 
-`fabcrash` is a read-only CLI and agent plugin (v1.2.1) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents across **Windows**, **Linux**, **macOS**, and **Android launcher folders (e.g., PojavLauncher, Zalith Launcher)**. It stream-parses Fabric logs, audits mod conflicts and nested dependencies, validates configs and `.mrpack` archives, and includes an optional `reach.py` HTTP `GET` lookup CLI for Modrinth/GitHub using **Python 3 stdlib only**. Only `ledger.py` writes a file (`crashes.md`).
+`fabcrash` is a read-only CLI and agent plugin (v1.2.2) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents across **Windows**, **Linux**, **macOS**, and **Android launcher folders (e.g., PojavLauncher, Zalith Launcher)**. It stream-parses Fabric logs, audits mod conflicts and nested dependencies, validates configs and `.mrpack` archives, and includes an optional `reach.py` HTTP `GET` lookup CLI for Modrinth/GitHub using **Python 3 stdlib only**. Only `ledger.py` writes a file (`crashes.md`).
 
-![Version](https://img.shields.io/badge/Version-1.2.1-0969da)
+![Version](https://img.shields.io/badge/Version-1.2.2-0969da)
 ![Python](https://img.shields.io/badge/Python-3.11%E2%80%933.13%20stdlib-3776AB?logo=python&logoColor=white)
 ![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-1f2937)
 ![Tests](https://img.shields.io/badge/Tests-69%20passing-2ea44f)
