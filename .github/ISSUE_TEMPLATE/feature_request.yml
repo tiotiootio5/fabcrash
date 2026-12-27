@@ -1,0 +1,32 @@
+name: Feature Request
+description: Suggest an improvement or new feature for fabric-modpack-helper
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Target Platform
+      options:
+        - All platforms
+        - Antigravity
+        - Claude Code
+        - Codex
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What problem does this solve for Fabric modpack creators or players?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe what you would like to add or change.
+    validations:
+      required: true

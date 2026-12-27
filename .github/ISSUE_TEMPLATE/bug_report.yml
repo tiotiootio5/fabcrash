@@ -1,0 +1,49 @@
+name: Bug Report
+description: Report a problem with fabric-modpack-helper or search-fabric
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Which AI agent platform are you using?
+      options:
+        - Antigravity
+        - Claude Code
+        - Codex
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: mc_version
+    attributes:
+      label: Minecraft & Fabric Version (if relevant)
+      placeholder: "e.g. Minecraft 1.21.1, Fabric Loader 0.16.10"
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly.
+      placeholder: "Explain what went wrong and what you expected instead."
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      description: How can this issue be reproduced?
+      value: |
+        1. Install method (plugin / manual skill copy)
+        2. Command or prompt used
+        3. Output or error observed
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Error Output
+      description: Paste any relevant terminal output, script error, or screenshot link.
+      render: shell
