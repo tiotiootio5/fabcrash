@@ -26,12 +26,16 @@ On **Windows**, use `py -3` or `python` instead of `python3`. Invoke scripts by 
 4. **Native GPU / Driver (`hs_err_pid*.log`):** `SIGSEGV` / `EXCEPTION_ACCESS_VIOLATION` in OpenGL/Vulkan/GLFW/OpenAL libs (with crash context, not normal startup info lines).
 5. **Silent Exit:** truncated log without normal shutdown marker — check OOM kills, native crashes, or threaded input mods.
 
-Whenever a crash, conflict, or version issue is found, **automatically activate `search-fabric`** (`skills/search-fabric/SKILL.md`) to search official/community sources and read the mod's GitHub repo flow (mixins, target classes, deps, recent commits) within its search budget — do **not** wait for the user to invoke a search command.
+Whenever a crash, conflict, or version issue is found, **automatically activate `search-fabcrash`** (`skills/search-fabcrash/SKILL.md`) to search official/community sources and read the mod's GitHub repo flow (mixins, target classes, deps, recent commits) within its search budget — do **not** wait for the user to invoke a search command.
 
 ## 3. Safe Fix Order
 
 - **Channel priority:** latest stable `release` over `beta`/`alpha`.
 - **Fix order:** `install missing dependency` → `de-conflict config` → `update mod (latest stable release)` → `downgrade 1 version step` → `replace or remove`.
+- **Config-fixable conflicts (two paths):**
+  1. If the user provides the config file/folder, inspect it and give the exact targeted edit.
+  2. If the user does not provide the config, check the Minecraft game folder (`config/` or `options.txt`) first if accessible; if not found there either, use the best available source via `search-fabcrash` (official repo/docs/wiki) to suggest the default path, key, and safe value — explicitly warning that it is unverified against their local file and may be inaccurate.
+  - Always save/suggest config edits as **UTF-8 without BOM**, valid human-readable syntax (never minified), and re-check with `audit_configs.py` if an error occurs after editing.
 - Ask permission before modifying or downloading modpack files.
 
 ## 4. Crash Ledger (`crashes.md`)

@@ -44,7 +44,7 @@ class TestManifestsAndDocs(unittest.TestCase):
             "skills/fabcrash/scripts/ledger.py",
             "skills/fabcrash/scripts/parse_log.py",
             "skills/fabcrash/scripts/triage.py",
-            "skills/search-fabric/SKILL.md",
+            "skills/search-fabcrash/SKILL.md",
             "README.md",
             "LICENSE",
         ]
@@ -54,7 +54,7 @@ class TestManifestsAndDocs(unittest.TestCase):
     def test_skill_frontmatter(self) -> None:
         for rel, name in (
             ("skills/fabcrash/SKILL.md", "fabcrash"),
-            ("skills/search-fabric/SKILL.md", "search-fabric"),
+            ("skills/search-fabcrash/SKILL.md", "search-fabcrash"),
         ):
             text = (ROOT / rel).read_text(encoding="utf-8")
             self.assertTrue(text.startswith("---\n"), f"{rel} missing YAML frontmatter start")

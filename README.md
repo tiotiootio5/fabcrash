@@ -55,7 +55,7 @@ Pasting a 2,000-line `latest.log` into an AI chat wastes context and often leads
 | `skills/fabcrash/scripts/check_mrpack.py` | MRPACK v1 validation: safe relative paths, zip-slip protection, CRC integrity, `fileSize`, SHA-1/SHA-512 hashes, trusted download host warnings, and optional `env` |
 | `skills/fabcrash/scripts/ledger.py` | Append-only `crashes.md` writer that rejects duplicate `(MC Version, Mod & Version, Root Cause)` rows without rewriting existing content |
 | `skills/fabcrash/SKILL.md` | Guided triage workflow, safe fix order (`install dependency → de-conflict config → update mod → downgrade 1 step → replace/remove`), and `crashes.md` ledger rules |
-| `skills/search-fabric/SKILL.md` | Automatic research brain (capped at 5 web searches / 3 repo file fetches, treats web content as untrusted data) targeting official GitHub repos, Modrinth, CurseForge, and Fabric docs |
+| `skills/search-fabcrash/SKILL.md` | Automatic research brain (capped at 5 web searches / 3 repo file fetches, treats web content as untrusted data) targeting official GitHub repos, Modrinth, CurseForge, and Fabric docs |
 
 ## Invoking `fabcrash`
 
@@ -89,14 +89,14 @@ cp -R plugin.json rules skills commands ~/.gemini/config/plugins/fabcrash/
 
 ```bash
 mkdir -p ~/.claude/skills
-cp -R skills/fabcrash skills/search-fabric ~/.claude/skills/
+cp -R skills/fabcrash skills/search-fabcrash ~/.claude/skills/
 ```
 
 ### Codex
 
 ```bash
 mkdir -p ~/.agents/skills
-cp -R skills/fabcrash skills/search-fabric ~/.agents/skills/
+cp -R skills/fabcrash skills/search-fabcrash ~/.agents/skills/
 ```
 
 *(For legacy Codex setups, use `~/.codex/skills/` instead — avoid installing in both locations at once to prevent duplicate skills. `.codex-plugin/plugin.json` is also included at the repository root for Codex plugin bundles.)*
@@ -105,14 +105,14 @@ cp -R skills/fabcrash skills/search-fabric ~/.agents/skills/
 
 ```bash
 mkdir -p ~/.cursor/skills
-cp -R skills/fabcrash skills/search-fabric ~/.cursor/skills/
+cp -R skills/fabcrash skills/search-fabcrash ~/.cursor/skills/
 ```
 
 *(Cursor also loads skills from `~/.agents/skills/` and `~/.claude/skills/`.)*
 
 ### Other `AGENTS.md`-Compatible Agents
 
-Copy `skills/fabcrash` and `skills/search-fabric` into `.agents/skills/` (or `~/.agents/skills/`) and include `rules/AGENTS.md`.
+Copy `skills/fabcrash` and `skills/search-fabcrash` into `.agents/skills/` (or `~/.agents/skills/`) and include `rules/AGENTS.md`.
 
 ## Run Tests
 
@@ -149,7 +149,7 @@ fabcrash/
 │   │       ├── ledger.py
 │   │       ├── parse_log.py
 │   │       └── triage.py
-│   └── search-fabric/
+│   └── search-fabcrash/
 │       └── SKILL.md
 └── tests/                                   # 56 unittest cases (stdlib only)
 ```

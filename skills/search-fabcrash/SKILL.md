@@ -1,9 +1,9 @@
 ---
-name: search-fabric
+name: search-fabcrash
 description: Automatic research brain for Minecraft Fabric crashes, conflicts, and compatibility. Activates automatically whenever fabcrash investigates a crash, error, Mixin failure, dependency mismatch, hs_err_pid dump, or version question — without requiring a user command. Searches official and community sources within the search budget until a verified answer is found or the budget is exhausted.
 ---
 
-# search-fabric (Auto-Research Brain)
+# search-fabcrash (Auto-Research Brain)
 
 This is **not** a manual slash command. Treat it as an automatic instinct whenever diagnosing a Fabric crash, conflict, or compatibility issue — start searching immediately without waiting for the user to ask.
 

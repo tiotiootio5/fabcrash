@@ -4,7 +4,7 @@ alwaysApply: false
 
 # fabcrash Rule
 
-Activate and follow `skills/fabcrash/SKILL.md` (with `skills/search-fabric/SKILL.md` running automatically as the research brain whenever crashes, conflicts, or compatibility issues need external info — no separate command needed) whenever working on Minecraft Fabric modpacks, including:
+Activate and follow `skills/fabcrash/SKILL.md` (with `skills/search-fabcrash/SKILL.md` running automatically as the research brain whenever crashes, conflicts, or compatibility issues need external info — no separate command needed) whenever working on Minecraft Fabric modpacks, including:
 
 - `mods/`, `config/`, `options.txt`
 - `latest.log`, `latestlog.txt`, `launcher_log.txt`, `crash-reports/`, `hs_err_pid*.log`
