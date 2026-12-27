@@ -93,13 +93,27 @@ def run_triage(root: Path, mc_version: str | None = None, max_chars: int = 4000)
 
     report["found_any"] = any(k in report for k in ("logs", "mods", "configs", "mrpack"))
     if max_chars > 0:
-        out = json.dumps(report, separators=(",", ":"))
-        if len(out) > max_chars:
+        # Trim verbose lists progressively while keeping valid, structured JSON.
+        def _size() -> int:
+            return len(json.dumps(report, separators=(",", ":")))
+
+        if _size() > max_chars:
             report["truncated"] = True
-            if "logs" in report and isinstance(report["logs"], list):
-                for item in report["logs"]:
-                    if isinstance(item, dict):
-                        item.pop("tail", None)
+            for item in report.get("logs", []) if isinstance(report.get("logs"), list) else []:
+                if isinstance(item, dict):
+                    item.pop("tail", None)
+        if _size() > max_chars:
+            for key in ("configs", "mods"):
+                sec = report.get(key)
+                if isinstance(sec, dict) and isinstance(sec.get("warnings"), list) and len(sec["warnings"]) > 5:
+                    sec["omitted_warnings"] = len(sec["warnings"]) - 5
+                    sec["warnings"] = sec["warnings"][:5]
+        if _size() > max_chars:
+            for item in report.get("logs", []) if isinstance(report.get("logs"), list) else []:
+                if isinstance(item, dict) and isinstance(item.get("selected"), list):
+                    while _size() > max_chars and item["selected"]:
+                        item["selected"].pop()
+                        item["omitted_hits"] = int(item.get("omitted_hits", 0)) + 1
     return report
 
 
@@ -115,10 +129,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         return 1
 
     report = run_triage(args.root, mc_version=args.mc_version, max_chars=max(args.max_chars, 0))
-    out = json.dumps(report, separators=(",", ":"))
-    if args.max_chars > 0 and len(out) > args.max_chars:
-        out = json.dumps({"root": str(args.root), "truncated": True, "found_any": report["found_any"], "summary": out[: max(args.max_chars - 120, 200)]}, separators=(",", ":"))
-    print(out)
+    print(json.dumps(report, separators=(",", ":")))
     return 0
 
 
