@@ -42,7 +42,7 @@ Run `scripts/audit_mods.py <mods_dir>` to inspect `mods/`:
 
 ## 5. Crash Ledger (`crashes.md`)
 
-Whenever a crash or conflict is resolved, record an entry in `crashes.md` (using [references/crash-ledger-template.md](references/crash-ledger-template.md)) with:
+Whenever a crash or conflict is resolved, record an entry using the exact columns from [references/crash-ledger-template.md](references/crash-ledger-template.md):
 
 - `MC Version`
 - `Fabric Loader`
@@ -51,6 +51,11 @@ Whenever a crash or conflict is resolved, record an entry in `crashes.md` (using
 - `Root Cause`
 - `Fix`
 - `Evidence` (log filename and line number)
+
+**Behavior by environment (same format everywhere):**
+
+- **Coding agents with file access** (`Claude Code`, `Antigravity`, `Codex` CLI/IDE): update `crashes.md` in the project directory on disk (create it from [references/crash-ledger-template.md](references/crash-ledger-template.md) only if requested or already in use).
+- **Chat-only environments** (`Claude.ai` / Claude Chat without local file write access): do **not** try to create or write local files. Keep the resolved crash entry in **conversation/memory** using the same `references/crash-ledger-template.md` table format, and output the ready-to-copy Markdown row in chat so the user can save it themselves.
 
 ## Output Style
 
