@@ -197,6 +197,11 @@ def main(argv: Iterable[str] | None = None) -> int:
         action="store_true",
         help="Return non-zero exit code on warnings as well as errors",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON output",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     if not args.target.is_file():
@@ -213,20 +218,32 @@ def main(argv: Iterable[str] | None = None) -> int:
         print(f"ERROR: failed to read {args.target}: {exc}", file=sys.stderr)
         return 1
 
-    for err in errors:
-        print(f"[ERROR] {err}")
-    for warn in warnings:
-        print(f"[WARNING] {warn}")
-
     file_count = (
         len(index.get("files", []))
         if isinstance(index, dict) and isinstance(index.get("files"), list)
         else 0
     )
-    print(
-        f"Validated {args.target.name}: {file_count} files[] entry/entries, "
-        f"{len(errors)} error(s), {len(warnings)} warning(s)."
-    )
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "target": args.target.name,
+                    "file_count": file_count,
+                    "errors": errors,
+                    "warnings": warnings,
+                },
+                indent=2,
+            )
+        )
+    else:
+        for err in errors:
+            print(f"[ERROR] {err}")
+        for warn in warnings:
+            print(f"[WARNING] {warn}")
+        print(
+            f"Validated {args.target.name}: {file_count} files[] entry/entries, "
+            f"{len(errors)} error(s), {len(warnings)} warning(s)."
+        )
     if errors or (args.strict and warnings):
         return 1
     return 0

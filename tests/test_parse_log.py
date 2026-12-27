@@ -81,6 +81,27 @@ class TestParseLog(unittest.TestCase):
         clean_latest.write_text("[12:00:00] [main/INFO]: Stopping!\n", encoding="utf-8")
         self.assertFalse(parse_log.parse_log_file(clean_latest)["possible_silent_exit"])
 
+    def test_vulkan_drivers_and_json_output(self) -> None:
+        import io
+        import json
+        from contextlib import redirect_stdout
+
+        hs = self.tmp / "hs_err_pid9999.log"
+        hs.write_text(
+            "Problematic frame:\n"
+            "C  [igvk64.dll+0x4242]\n"
+            "Failed inside vkCreateDevice\n",
+            encoding="utf-8",
+        )
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = parse_log.main([str(hs), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(buf.getvalue())
+        self.assertTrue(data["is_hs_err"])
+        self.assertIn("NATIVE_JVM_CRASH", data["category_counts"])
+        self.assertGreaterEqual(data["category_counts"]["NATIVE_JVM_CRASH"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

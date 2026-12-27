@@ -9,6 +9,7 @@ confirmed evidence from probable cause.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from collections import Counter, deque
@@ -44,7 +45,8 @@ CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"(EXCEPTION_ACCESS_VIOLATION|SIGSEGV|SIGABRT|Problematic frame:|"
             r"A fatal error has been detected by the Java Runtime Environment|"
-            r"nvoglv64|atio6axx|igxelpicd64|libGL|libvulkan|libglfw|libopenal)"
+            r"nvoglv64|nvoglv32|atio6axx|igxelpicd64|igvk64|amdvlk64|amdvlk32|"
+            r"vulkan-1\.dll|vkCreateDevice|libGL|libvulkan|libglfw|libopenal)"
         ),
     ),
     (
@@ -227,6 +229,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument("--tail", type=int, default=20, help="Number of tail lines to include (default: 20)")
     parser.add_argument("--max-hits", type=int, default=50, help="Maximum selected lines to print (default: 50)")
     parser.add_argument("--context", type=int, default=1, help="Context lines around matched errors (default: 1)")
+    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     if not args.log_file.is_file():
@@ -245,9 +248,37 @@ def main(argv: Iterable[str] | None = None) -> int:
         return 1
 
     total_matches = sum(result["category_counts"].values())
+    assessment = build_assessment(result)
+    dedup_counts: Counter[str] = result["dedup_counts"]
+
+    if args.json:
+        payload = {
+            "name": result["name"],
+            "total_lines": result["total_lines"],
+            "matched_lines": total_matches,
+            "category_counts": result["category_counts"],
+            "is_hs_err": result["is_hs_err"],
+            "possible_silent_exit": result["possible_silent_exit"],
+            "assessment": assessment,
+            "selected": [
+                {
+                    "line": lineno,
+                    "tag": tag,
+                    "text": line,
+                    "repeats": dedup_counts.get(normalize_for_dedup(line), 1)
+                    if tag not in ("CTX", "CHAIN")
+                    else 1,
+                }
+                for lineno, tag, line in result["selected"]
+            ],
+            "omitted_hits": result["omitted_hits"],
+            "tail": [{"line": lineno, "text": line} for lineno, line in result["tail"]],
+        }
+        print(json.dumps(payload, indent=2))
+        return 0
+
     print(f"== {result['name']} ({result['total_lines']} lines, {total_matches} matched line(s)) ==")
 
-    assessment = build_assessment(result)
     print("--- Assessment ---")
     for label, key in (
         ("Confirmed evidence", "confirmed"),
@@ -260,7 +291,6 @@ def main(argv: Iterable[str] | None = None) -> int:
 
     if result["selected"]:
         print("--- Actionable Lines (deduplicated) ---")
-        dedup_counts: Counter[str] = result["dedup_counts"]
         for lineno, tag, line in result["selected"]:
             norm = normalize_for_dedup(line)
             repeats = dedup_counts.get(norm, 1) if tag not in ("CTX", "CHAIN") else 1

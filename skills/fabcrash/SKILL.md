@@ -38,7 +38,7 @@ Run `scripts/audit_mods.py <mods_dir> [--mc-version <ver>] [--intermediary <jar>
 ## 4. Normal Pack & Config Hygiene
 
 - Keep JSON, JSON5, and TOML files valid, UTF-8, and human-readable (do **not** minify configs or strip trailing newlines).
-- Run `scripts/audit_configs.py <config_dir>` to validate `.json` and `.toml` (stdlib `tomllib` on Python 3.11+), encoding/BOM, and empty/corrupted files. Unsupported formats (`.json5`, `.cfg`, `.yaml`, etc.) are reported as `[UNSUPPORTED]`, not invalid.
+- Run `scripts/audit_configs.py <config_dir>` to validate `.json`, `.toml` (stdlib `tomllib` on Python 3.11+), and `options.txt` (`key:value` syntax & duplicate keys), plus encoding/BOM and empty/corrupted files. Unsupported formats (`.json5`, `.cfg`, `.yaml`, etc.) are reported as `[UNSUPPORTED]`, not invalid.
 - Run `scripts/check_mrpack.py <pack.mrpack>` to validate MRPACK v1 structure (`formatVersion`, `game`, safe relative paths, zip CRC integrity, duplicate paths, `fileSize`, `hashes.sha1`, `hashes.sha512`, download URLs, and optional `env`).
 
 ## 5. Crash Ledger (`crashes.md`)
@@ -55,7 +55,7 @@ Whenever a crash or conflict is resolved, record an entry using the exact column
 
 **Behavior by environment (same format everywhere):**
 
-- **Coding agents with file access** (`Claude Code`, `Antigravity`, `Codex` CLI/IDE): update `crashes.md` in the project directory on disk (create it from [references/crash-ledger-template.md](references/crash-ledger-template.md) only if requested or already in use).
+- **Coding agents with file access** (`Claude Code`, `Antigravity`, `Codex` CLI/IDE): update `crashes.md` in the project directory on disk (create it from [references/crash-ledger-template.md](references/crash-ledger-template.md) only if requested or already in use). Check for an existing row with the same `MC Version`, `Mod & Version`, and `Root Cause` before appending to avoid duplicates.
 - **Chat-only environments** (`Claude.ai` / Claude Chat without local file write access): do **not** try to create or write local files. Keep the resolved crash entry in **conversation/memory** using the same `references/crash-ledger-template.md` table format, and output the ready-to-copy Markdown row in chat so the user can save it themselves.
 
 ## Output Style
@@ -66,9 +66,9 @@ Whenever a crash or conflict is resolved, record an entry using the exact column
 
 ## Bundled Scripts
 
-All scripts use Python 3 stdlib only (no external packages, no network calls):
+All scripts use Python 3 stdlib only (no external packages, no network calls) and support `--json` for machine-readable output:
 
-- `scripts/audit_mods.py <mods_dir> [--mc-version <ver>] [--intermediary <jar>] [--strict]` — duplicate IDs, Fabric version constraints (`depends`/`breaks`/`conflicts`/`provides`), nested JiJ deps, MC version check, optional intermediary heuristic, and lightweight indicators.
-- `scripts/audit_configs.py <path> [...] [--strict] [--quiet-unsupported]` — read-only JSON/TOML/encoding validator with explicit unsupported-format reporting.
-- `scripts/check_mrpack.py <pack.mrpack|modrinth.index.json> [--strict]` — validate MRPACK v1 spec, safe archive paths, CRC integrity, and `files[]` sizes/hashes/URLs.
-- `scripts/parse_log.py <log_file> [--tail N] [--max-hits N] [--context N]` — stream-parse logs with exact line numbers, deduplication, exception chains, and structured assessment.
+- `scripts/audit_mods.py <mods_dir> [--mc-version <ver>] [--intermediary <jar>] [--strict] [--json]` — duplicate IDs, Fabric version constraints (`depends`/`breaks`/`conflicts`/`provides`), nested JiJ deps, MC version check, optional intermediary heuristic, and lightweight indicators.
+- `scripts/audit_configs.py <path> [...] [--strict] [--quiet-unsupported] [--json]` — read-only JSON/TOML/`options.txt`/encoding validator with explicit unsupported-format reporting.
+- `scripts/check_mrpack.py <pack.mrpack|modrinth.index.json> [--strict] [--json]` — validate MRPACK v1 spec, safe archive paths, CRC integrity, and `files[]` sizes/hashes/URLs.
+- `scripts/parse_log.py <log_file> [--tail N] [--max-hits N] [--context N] [--json]` — stream-parse logs with exact line numbers, deduplication, exception chains, and structured assessment.

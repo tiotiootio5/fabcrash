@@ -70,7 +70,7 @@ class TestAuditConfigs(unittest.TestCase):
         self.assertTrue(any("null byte" in e for e in errs))
 
     def test_unsupported_formats_not_marked_invalid(self) -> None:
-        for name in ("mod.json5", "mod.cfg", "mod.yaml", "options.txt"):
+        for name in ("mod.json5", "mod.cfg", "mod.yaml", "notes.txt"):
             p = self.tmp / name
             p.write_text("// comment\nfoo: bar\n", encoding="utf-8")
             errs, warns, unsup = audit_configs.audit_file(p)
@@ -78,6 +78,29 @@ class TestAuditConfigs(unittest.TestCase):
             self.assertEqual(warns, [])
             self.assertEqual(len(unsup), 1)
             self.assertIn("[UNSUPPORTED]", unsup[0])
+
+    def test_options_txt_validation_and_json_output(self) -> None:
+        import io
+        import json
+        from contextlib import redirect_stdout
+
+        good = self.tmp / "options.txt"
+        good.write_text("fov:1.0\ngamma:0.5\n", encoding="utf-8")
+        errs, warns, unsup = audit_configs.audit_file(good)
+        self.assertEqual((errs, warns, unsup), ([], [], []))
+
+        bad_dir = self.tmp / "bad"
+        bad_dir.mkdir()
+        bad = bad_dir / "options.txt"
+        bad.write_text("fov:1.0\nbadline\nfov:0.5\n", encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = audit_configs.main([str(bad), "--json"])
+        self.assertEqual(rc, 1)
+        data = json.loads(buf.getvalue())
+        self.assertEqual(data["audited"], 1)
+        self.assertTrue(any("missing ':'" in e for e in data["errors"]))
+        self.assertTrue(any("duplicate key 'fov'" in w for w in data["warnings"]))
 
 
 if __name__ == "__main__":

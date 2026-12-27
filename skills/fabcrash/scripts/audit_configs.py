@@ -65,7 +65,8 @@ def audit_file(path: Path) -> tuple[list[str], list[str], list[str]]:
     unsupported: list[str] = []
 
     suffix = path.suffix.lower()
-    if suffix not in SUPPORTED_EXTENSIONS:
+    is_options_txt = path.name.lower() == "options.txt"
+    if suffix not in SUPPORTED_EXTENSIONS and not is_options_txt:
         if suffix in KNOWN_UNSUPPORTED_EXTENSIONS or suffix:
             unsupported.append(
                 f"[UNSUPPORTED] {path}: format '{suffix}' is not parsed by stdlib validator (not marked invalid)"
@@ -113,6 +114,22 @@ def audit_file(path: Path) -> tuple[list[str], list[str], list[str]]:
             errors.append(
                 f"[ERROR] {path}: invalid JSON (line {exc.lineno}, col {exc.colno}: {exc.msg})"
             )
+    elif is_options_txt:
+        seen_keys: dict[str, int] = {}
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            if ":" not in line:
+                errors.append(f"[ERROR] {path}: malformed options.txt line {lineno} (missing ':')")
+                continue
+            key = line.split(":", 1)[0]
+            if key in seen_keys:
+                warnings.append(
+                    f"[WARNING] {path}: duplicate key '{key}' (line {lineno}, first at line {seen_keys[key]})"
+                )
+            else:
+                seen_keys[key] = lineno
     elif suffix == ".toml":
         if tomllib is None:
             unsupported.append(
@@ -145,6 +162,11 @@ def main(argv: Iterable[str] | None = None) -> int:
         action="store_true",
         help="Suppress per-file [UNSUPPORTED] lines (still counted in summary)",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON output",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     missing = [p for p in args.paths if not p.exists()]
@@ -164,19 +186,32 @@ def main(argv: Iterable[str] | None = None) -> int:
         all_warnings.extend(warns)
         all_unsupported.extend(unsup)
 
-    for line in all_errors:
-        print(line)
-    for line in all_warnings:
-        print(line)
-    if not args.quiet_unsupported:
-        for line in all_unsupported:
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "audited": len(files),
+                    "errors": all_errors,
+                    "warnings": all_warnings,
+                    "unsupported": all_unsupported,
+                },
+                indent=2,
+            )
+        )
+    else:
+        for line in all_errors:
             print(line)
+        for line in all_warnings:
+            print(line)
+        if not args.quiet_unsupported:
+            for line in all_unsupported:
+                print(line)
 
-    print(
-        f"Audited {len(files)} file(s): "
-        f"{len(all_errors)} error(s), {len(all_warnings)} warning(s), "
-        f"{len(all_unsupported)} unsupported."
-    )
+        print(
+            f"Audited {len(files)} file(s): "
+            f"{len(all_errors)} error(s), {len(all_warnings)} warning(s), "
+            f"{len(all_unsupported)} unsupported."
+        )
     if all_errors or (args.strict and all_warnings):
         return 1
     return 0

@@ -98,6 +98,22 @@ class TestCheckMrpack(unittest.TestCase):
         bad.write_text("{broken", encoding="utf-8")
         self.assertEqual(check_mrpack.main([str(bad)]), 1)
 
+    def test_json_output(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+
+        pack = self.tmp / "valid.mrpack"
+        with zipfile.ZipFile(pack, "w") as zf:
+            zf.writestr("modrinth.index.json", json.dumps(valid_index()))
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = check_mrpack.main([str(pack), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(buf.getvalue())
+        self.assertEqual(data["file_count"], 1)
+        self.assertEqual(data["errors"], [])
+        self.assertEqual(data["warnings"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

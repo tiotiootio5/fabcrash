@@ -10,7 +10,7 @@ Universal Minecraft Fabric modpack crash diagnosis, mod conflict auditing, and m
 
 - **Crash & log diagnosis** (`skills/fabcrash/SKILL.md` + `scripts/parse_log.py`) — stream-parses `latest.log`, `launcher_log.txt`, crash reports, and `hs_err_pid*.log` with exact line numbers, deduplication, exception chains, and separated evidence vs probable cause.
 - **Mod & conflict auditing** (`scripts/audit_mods.py`) — checks duplicate mod IDs, `provides`, nested `META-INF/jars/` dependencies, Fabric version constraints (`depends`, `breaks`, `conflicts`), optional `--mc-version` compatibility, optional `--intermediary` heuristic, and lightweight class-name indicators (read-only; never executes JARs).
-- **Config auditing** (`scripts/audit_configs.py`) — read-only validation for `.json`, `.toml` (stdlib `tomllib` on Python 3.11+), UTF-8/BOM warnings, and empty/corrupted files. Unsupported formats (`.json5`, `.cfg`, `.yaml`, etc.) are reported as unsupported rather than invalid.
+- **Config auditing** (`scripts/audit_configs.py`) — read-only validation for `.json`, `.toml` (stdlib `tomllib` on Python 3.11+), `options.txt` (`key:value` syntax & duplicate keys), UTF-8/BOM warnings, and empty/corrupted files. Unsupported formats (`.json5`, `.cfg`, `.yaml`, etc.) are reported as unsupported rather than invalid.
 - **`.mrpack` validation** (`scripts/check_mrpack.py`) — validates MRPACK v1 structure (`formatVersion`, `game`, safe relative paths, zip CRC integrity, duplicate paths, `fileSize`, `hashes.sha1`, `hashes.sha512`, URLs, and optional `env`).
 - **Safe update workflow** — prefers stable `release` builds over `beta`/`alpha`, with stepwise rollback (`de-conflict config → downgrade 1 step → replace/remove`).
 - **Crash ledger template** (`skills/fabcrash/references/crash-ledger-template.md`) — reusable `crashes.md` table (updates `crashes.md` on disk in local coding agents; stays in chat memory in chat-only environments like Claude.ai).
@@ -19,7 +19,7 @@ Universal Minecraft Fabric modpack crash diagnosis, mod conflict auditing, and m
 
 ## Quick Usage (Scripts)
 
-All scripts require **Python 3 stdlib only** (no `pip install`, no network calls):
+All scripts require **Python 3 stdlib only** (no `pip install`, no network calls) and support `--json` for structured output:
 
 ```bash
 # Stream-parse a log or crash report

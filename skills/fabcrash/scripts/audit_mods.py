@@ -667,6 +667,11 @@ def main(argv: Iterable[str] | None = None) -> int:
         action="store_true",
         help="Return non-zero exit code on warnings as well as errors",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON output",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     if not args.mods_dir.is_dir():
@@ -682,14 +687,27 @@ def main(argv: Iterable[str] | None = None) -> int:
         mc_version=args.mc_version,
         intermediary_path=args.intermediary,
     )
-    for line in messages:
-        print(line)
-
     jar_count = len(list(args.mods_dir.glob("*.jar")))
-    print(
-        f"Audited {jar_count} jar(s), {mod_count} Fabric mod(s), "
-        f"{errors} error(s), {warnings} warning(s)."
-    )
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "jars": jar_count,
+                    "mods": mod_count,
+                    "errors": errors,
+                    "warnings": warnings,
+                    "messages": messages,
+                },
+                indent=2,
+            )
+        )
+    else:
+        for line in messages:
+            print(line)
+        print(
+            f"Audited {jar_count} jar(s), {mod_count} Fabric mod(s), "
+            f"{errors} error(s), {warnings} warning(s)."
+        )
     if errors > 0 or (args.strict and warnings > 0):
         return 1
     return 0
