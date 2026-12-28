@@ -231,7 +231,7 @@ fabcrash/
 
 ## Issues & Feedback
 
-Found a bug in the plugin or have a feature idea? Open an issue using the templates in [`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/). Blank issues are disabled so reports stay reproducible.
+Found a bug in the plugin or have a feature idea? Open an issue on [GitHub Issues](https://github.com/tiotiootio5/fabcrash/issues). Blank issues are disabled so reports stay reproducible.
 
 ## License
 
