@@ -231,6 +231,10 @@ fabcrash/
 └── tests/                                   # 73 unittest cases (stdlib only)
 ```
 
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ## Issues & Feedback
 
 Found a bug in the plugin or have a feature idea? Open an issue on [GitHub Issues](https://github.com/tiotiootio5/fabcrash/issues). Blank issues are disabled so reports stay reproducible.
