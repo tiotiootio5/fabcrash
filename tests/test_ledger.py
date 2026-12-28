@@ -184,6 +184,35 @@ class TestLedger(unittest.TestCase):
         self.assertIn("symbolic link", detail)
         self.assertEqual(target.read_text(encoding="utf-8"), "# real ledger\n")
 
+    def test_working_ledger_uses_separate_header_and_dedups(self) -> None:
+        working_md = self.tmp / "working.md"
+        added1, _ = ledger.add_entry(
+            working_md,
+            mc_version="1.21.1",
+            loader="0.16.10",
+            mod="sodium 0.6.1",
+            scope="Universal",
+            root_cause="OK / No crash",
+            fix="Keep version (verified working)",
+            evidence="latest.log:normal exit",
+        )
+        added2, reason = ledger.add_entry(
+            working_md,
+            mc_version="1.21.1",
+            loader="0.16.10",
+            mod="sodium 0.6.1",
+            scope="Universal",
+            root_cause="OK / No crash",
+            fix="Keep version (verified working)",
+            evidence="latest.log:normal exit",
+        )
+        self.assertTrue(added1)
+        self.assertFalse(added2)
+        self.assertIn("duplicate", reason)
+        content = working_md.read_text(encoding="utf-8")
+        self.assertIn("# Working & Compatible Mods Ledger", content)
+        self.assertIn("| Status | Note | Evidence |", content)
+
 
 if __name__ == "__main__":
     unittest.main()

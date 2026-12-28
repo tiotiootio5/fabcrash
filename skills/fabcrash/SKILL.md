@@ -7,7 +7,7 @@ description: Diagnose Minecraft Fabric modpack crashes, audit mod conflicts/conf
 
 Read-only workflow for **Minecraft Fabric** modpacks across **Windows, Linux, macOS, and Android launcher folders (e.g., PojavLauncher)**. Never execute JARs, never minify configs, and prefer `--json` (compact single-line output). Only `ledger.py` may write a file (`crashes.md`).
 
-On **Windows**, use `py -3` or `python` instead of `python3`. Invoke scripts by path relative to this plugin folder so they work from any working directory. See [references/scripts.md](references/scripts.md) for flags and verified launcher paths.
+On **Windows**, use `py -3` or `python` instead of `python3`. On **Android**, Python requires an environment such as **Termux**; launcher data folders (e.g., PojavLauncher, Zalith Launcher) do not include Python. If Python is not available, read only the relevant parts of the log manually (errors, `Caused by:`, `Incompatible mods found!`, `MixinApplyError`, tail lines) and explicitly tell the user that the scripts were not run. Invoke scripts by path relative to this plugin folder so they work from any working directory. See [references/scripts.md](references/scripts.md) for flags and verified launcher paths.
 
 ## 1. Pick the Right Script First
 
@@ -38,9 +38,18 @@ Whenever a crash, conflict, or version issue is found, **automatically activate 
   - Always save/suggest config edits as **UTF-8 without BOM**, valid human-readable syntax (never minified), and re-check with `audit_configs.py` if an error occurs after editing.
 - Ask permission before modifying or downloading modpack files.
 
-## 4. Crash Ledger (`crashes.md`)
+## 4. Crash & Working Ledgers (`crashes.md` & `working.md`)
 
-When a crash is resolved, record it using `scripts/ledger.py` (which enforces the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md) and rejects duplicate `(MC Version, Mod & Version, Root Cause)` rows). In chat-only environments without disk write access, output the Markdown row in chat.
+**Automatically save using `scripts/ledger.py` without asking the user first** (it only appends to the target ledger file, enforces the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md), and rejects duplicates):
+
+- **`crashes.md` (default — crashes & conflicts):**
+  - **Resolved crash:** record the exact root cause, fix, and log/line evidence.
+  - **Conflict fixed via config:** record the conflicting mod(s) & version(s), the conflict in `Root Cause`, the exact config file/key/value change in `Fix`, and log/config evidence.
+- **`working.md` (separate — verified working mods):**
+  - Pass `working.md` as the target file (`scripts/ledger.py working.md ...`).
+  - Record verified non-crashing or compatible mod versions with `--root-cause "OK / No crash"` (or `"OK / Compatible with <other-mod> <ver>"`), `--fix "Keep version (verified working)"`, and exact evidence (e.g., `latest.log` normal exit or audit output).
+
+In chat-only environments without disk write access, output the Markdown row in chat instead.
 
 ## 5. Output Style
 
