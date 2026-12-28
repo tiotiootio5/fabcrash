@@ -1,10 +1,14 @@
+<img src="assets/icon.svg" alt="fabcrash icon" width="72" height="72" align="left">
+
 # fabcrash
 
 Find the real cause of a Minecraft Fabric crash before your AI agent blames the last mod in the log.
 
-`fabcrash` is a read-only CLI tool and agent plugin (v1.3.0) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents. It uses **Python 3 stdlib only** — no `pip install`, no API key, and it never runs mod JARs or edits your configs.
+<br clear="left"/>
 
-![Version](https://img.shields.io/badge/Version-1.3.0-0969da)
+`fabcrash` is a read-only CLI tool and agent plugin (v1.3.1) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents. It uses **Python 3 stdlib only** — no `pip install`, no API key, and it never runs mod JARs or edits your configs.
+
+![Version](https://img.shields.io/badge/Version-1.3.1-0969da)
 ![Python](https://img.shields.io/badge/Python-3.11%E2%80%933.13%20stdlib-3776AB?logo=python&logoColor=white)
 ![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-1f2937)
 ![Tests](https://img.shields.io/badge/Tests-73%20passing-2ea44f)

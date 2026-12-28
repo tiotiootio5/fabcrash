@@ -55,15 +55,23 @@ In chat-only environments without disk write access, output the Markdown row in 
 
 ### Compact session status
 
-When `/fabcrash auto`, `/fabcrash off`, or `/fabcrash status` is run, reply in plain compact text (no Markdown headings, tables, or box-drawing borders). Read the installed plugin version from `plugin.json`; do not guess or claim it is the latest without checking an official release source.
+Every time `/fabcrash` is used (including `auto`, `off`, `status`, one-shot targets, and no-argument calls), start the **first line** of the reply with:
 
 ```text
-/fabcrash auto | v1.3.0
-✔️ Status: <short note of what will be checked now, e.g. scanning logs, mods/, config/, .mrpack>
+🧵💥 fabcrash v1.3.1
+```
+
+Read the installed plugin version from `plugin.json`; do not guess or claim it is the latest without checking an official release source. Show `🧵💥` **only once per reply** (no ASCII art, boxes, tables, or image files). Never put `🧵💥` inside `--json` output, `crashes.md`, or `working.md`.
+
+For `/fabcrash auto`, `/fabcrash off`, or `/fabcrash status`, follow that first line with a short plain-text status:
+
+```text
+🧵💥 fabcrash v1.3.1
+✔️ auto ON — <short note of what will be checked now, e.g. scanning logs, mods/, config/, .mrpack>
 ⚠️ Auto mode uses extra tokens in this chat
 ```
 
-For `/fabcrash off` or `/fabcrash status`, keep the same compact layout (e.g. `/fabcrash off | v1.3.0` + status line). Running `/fabcrash <target>` (such as a log file, `mods/`, `config/`, or `.mrpack`) is **one-shot (1x only)** and does **not** turn on `auto` mode.
+For `/fabcrash off` or `/fabcrash status`, keep the same plain-text layout (e.g. `off` or `ON`/`OFF` + short next step). If `/fabcrash` is called with **no file or argument**, show only `🧵💥 fabcrash v<version from plugin.json>` and briefly ask what to check (`log`, `mods/`, `config/`, or `.mrpack`) — do **not** run any script. Running `/fabcrash <target>` (such as a log file, `mods/`, `config/`, or `.mrpack`) is **one-shot (1x only)** and does **not** turn on `auto` mode.
 
 Keep auto mode active for the rest of the current session, until the user says `/fabcrash off`. `/fabcrash status` reports the current state. This is a session-only opt-in; never change `rules/AGENTS.md` to `alwaysApply: true` and never imply monitoring continues in future sessions. Do not poll or repeatedly scan local files: inspect only when the user provides or requests a target.
 
