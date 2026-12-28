@@ -27,7 +27,7 @@ import urllib.request
 from typing import Iterable
 
 SCHEMA_VERSION = 1
-USER_AGENT = "fabcrash-reach/1.3.0 (+https://github.com/tiotiootio5/fabcrash)"
+USER_AGENT = "fabcrash-reach/1.3.1 (+https://github.com/tiotiootio5/fabcrash)"
 DEFAULT_TIMEOUT = 10
 MAX_RESPONSE_BYTES = 1_048_576  # 1 MiB safety cap
 ALLOWED_HOSTS = frozenset({

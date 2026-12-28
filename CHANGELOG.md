@@ -2,6 +2,15 @@
 
 All notable changes to `fabcrash` are documented in this file.
 
+## [1.3.1] - 2026-12-28
+
+### Added
+- Added `assets/icon.svg` and displayed it at the top of `README.md`.
+- Added the `🧵💥 fabcrash v<version>` first-line chat header rule to `commands/fabcrash.md` and `skills/fabcrash/SKILL.md` (once per reply, never in `--json`, `crashes.md`, or `working.md`).
+
+### Changed
+- Calling `/fabcrash` with no argument now shows the header line and asks what to check (`log`, `mods/`, `config/`, or `.mrpack`) without running any script.
+
 ## [1.3.0] - 2026-12-29
 
 ### Added
