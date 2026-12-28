@@ -15,4 +15,4 @@ Follow `skills/fabcrash/SKILL.md` strictly for `$ARGUMENTS` (on Windows, use `py
   - MRPACK (`*.mrpack`, `modrinth.index.json`) → `python3 <plugin>/skills/fabcrash/scripts/check_mrpack.py <target> --errors-only --json`.
 - No argument given → ask which target to inspect.
 
-Keep all inspections read-only (only `ledger.py` writes `crashes.md`) and ask permission before modifying any modpack files.
+Keep all inspections read-only (only `ledger.py` writes `crashes.md` and `working.md`; always tell the user which file was written and in which folder) and ask permission before modifying any modpack files.

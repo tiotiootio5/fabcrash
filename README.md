@@ -2,12 +2,12 @@
 
 Find the real cause of a Minecraft Fabric crash before your AI agent blames the last mod in the log.
 
-`fabcrash` is a read-only CLI tool and agent plugin (v1.2.2) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents. It uses **Python 3 stdlib only** — no `pip install`, no API key, and it never runs mod JARs or edits your configs.
+`fabcrash` is a read-only CLI tool and agent plugin (v1.3.0) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents. It uses **Python 3 stdlib only** — no `pip install`, no API key, and it never runs mod JARs or edits your configs.
 
-![Version](https://img.shields.io/badge/Version-1.2.2-0969da)
+![Version](https://img.shields.io/badge/Version-1.3.0-0969da)
 ![Python](https://img.shields.io/badge/Python-3.11%E2%80%933.13%20stdlib-3776AB?logo=python&logoColor=white)
 ![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-1f2937)
-![Tests](https://img.shields.io/badge/Tests-72%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/Tests-73%20passing-2ea44f)
 ![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red)
 
 ## Quick Start
@@ -23,13 +23,13 @@ Find the real cause of a Minecraft Fabric crash before your AI agent blames the 
 /plugin install fabcrash@fabcrash-marketplace
 ```
 
-**2. Run one example** against a Minecraft log file:
+**2. Run one example** in your AI chat (no local `skills/` folder needed):
 
-```bash
-python3 skills/fabcrash/scripts/parse_log.py path/to/latest.log
+```text
+/fabcrash path/to/latest.log
 ```
 
-**3. Example output:**
+**3. Example result:**
 
 ```text
 == latest.log (72 lines, 3 matched line(s)) ==
@@ -42,6 +42,8 @@ L2 [DEPENDENCY_ERROR]: [12:00:01] [main/ERROR]: Incompatible mods found!
 L5 [DEPENDENCY_ERROR]: 	 - Install fabric-api, version 0.100.0 or later.
 L7 [DEPENDENCY_ERROR]: 	 - Mod 'Example Mod' (examplemod) 1.0.0 requires any version of fabric-api, which is missing!
 ```
+
+*(If you cloned this repo and want to run the `python3` scripts directly, see [CLI Commands (If You Cloned the Repo)](#cli-commands-if-you-cloned-the-repo) below.)*
 
 ## Install
 
@@ -136,7 +138,7 @@ Running `/fabcrash <target>` is **one-shot (1x only)** and does not turn on auto
 
 > **Token Warning:** While auto mode is active, the assistant watches Fabric-related context in the conversation and may use extra tokens. It does not make background network requests to check plugin updates.
 
-## All CLI Commands
+## CLI Commands (If You Cloned the Repo)
 
 Scripts work from any working directory. On **Windows**, replace `python3` with `py -3` or `python`. Only `ledger.py` writes files (`crashes.md` / `working.md`).
 
@@ -194,7 +196,7 @@ Pasting a 2,000-line `latest.log` into an AI chat wastes context and often leads
 python3 -m unittest discover -s tests -v
 ```
 
-Currently **72/72 tests pass** using Python stdlib only. GitHub Actions CI is configured for manifest validation, Python syntax checks, and the full unittest suite on `ubuntu-latest` (Python 3.11–3.13), `windows-latest` (Python 3.12), and `macos-latest` (Python 3.12).
+Currently **73/73 tests pass** using Python stdlib only. GitHub Actions CI is configured for manifest validation, Python syntax checks, and the full unittest suite on `ubuntu-latest` (Python 3.11–3.13), `windows-latest` (Python 3.12), and `macos-latest` (Python 3.12).
 
 ## Structure
 
@@ -226,7 +228,7 @@ fabcrash/
 │   │       └── triage.py
 │   └── search-fabcrash/
 │       └── SKILL.md
-└── tests/                                   # 72 unittest cases (stdlib only)
+└── tests/                                   # 73 unittest cases (stdlib only)
 ```
 
 ## Issues & Feedback

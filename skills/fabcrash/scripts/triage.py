@@ -171,9 +171,15 @@ def run_triage(
 
     if logs:
         report["logs"] = [
-            _capture_json(parse_log.main, [str(p), "--tail", "8", "--max-hits", "12", "--max-chars", "1200", "--json"])
+            _capture_json(parse_log.main, [str(p), "--tail", "8", "--max-hits", "40", "--max-chars", "3600", "--json"])
             for p in logs
         ]
+        for log_path, item in zip(logs, report["logs"]):
+            if isinstance(item, dict) and int(item.get("omitted_hits", 0)) > 0:
+                item["omitted_note"] = (
+                    f"{int(item['omitted_hits'])} line(s) omitted; run: "
+                    f"python3 skills/fabcrash/scripts/parse_log.py \"{log_path}\" --max-hits 0 --max-chars 0 --json"
+                )
 
     mods_dir = game_root / "mods"
     if mods_dir.is_dir():
@@ -222,8 +228,10 @@ def run_triage(
                 if isinstance(sec, dict):
                     _trim_list_section(sec, "warnings", "omitted_warnings", _size, max_chars)
         if _size() > max_chars:
-            for item in report.get("logs", []) if isinstance(report.get("logs"), list) else []:
+            log_items = report.get("logs", []) if isinstance(report.get("logs"), list) else []
+            for log_idx, item in enumerate(log_items):
                 if isinstance(item, dict) and isinstance(item.get("selected"), list):
+                    log_path = logs[log_idx] if log_idx < len(logs) else Path(str(item.get("name", "latest.log")))
                     # Drop CTX/CHAIN and ordinary ERROR_LINE entries before high-priority causes.
                     for pred in (
                         lambda it: it.get("tag") in ("CTX", "CHAIN"),
@@ -236,6 +244,10 @@ def run_triage(
                                 if pred(item["selected"][idx]):
                                     item["selected"].pop(idx)
                                     item["omitted_hits"] = int(item.get("omitted_hits", 0)) + 1
+                                    item["omitted_note"] = (
+                                        f"{item['omitted_hits']} line(s) omitted; run: "
+                                        f"python3 skills/fabcrash/scripts/parse_log.py \"{log_path}\" --max-hits 0 --max-chars 0 --json"
+                                    )
                                     removed = True
                                     break
                             if not removed:
