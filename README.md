@@ -194,7 +194,7 @@ Pasting a 2,000-line `latest.log` into an AI chat wastes context and often leads
 python3 -m unittest discover -s tests -v
 ```
 
-Currently **72/72 tests pass** using Python stdlib only. GitHub Actions CI is configured for manifest validation, Python syntax checks, and the full unittest suite across `ubuntu-latest`, `windows-latest`, and `macos-latest` on Python 3.11, 3.12, and 3.13.
+Currently **72/72 tests pass** using Python stdlib only. GitHub Actions CI is configured for manifest validation, Python syntax checks, and the full unittest suite on `ubuntu-latest` (Python 3.11–3.13), `windows-latest` (Python 3.12), and `macos-latest` (Python 3.12).
 
 ## Structure
 
@@ -205,7 +205,7 @@ fabcrash/
 ├── .codex-plugin/                           # Codex plugin manifest
 ├── .github/
 │   ├── ISSUE_TEMPLATE/                      # Bug report & feature request forms
-│   └── workflows/ci.yml                     # Ubuntu/Windows/macOS x Python 3.11-3.13 CI
+│   └── workflows/ci.yml                     # Ubuntu 3.11-3.13 + Windows/macOS 3.12 CI
 ├── commands/
 │   └── fabcrash.md                          # /fabcrash slash command definition
 ├── rules/
