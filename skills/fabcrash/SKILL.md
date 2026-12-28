@@ -5,7 +5,7 @@ description: Diagnose Minecraft Fabric modpack crashes, audit mod conflicts/conf
 
 # fabcrash
 
-Read-only workflow for **Minecraft Fabric** modpacks across **Windows, Linux, macOS, and Android launcher folders (e.g., PojavLauncher)**. Never execute JARs, never minify configs, and prefer `--json` (compact single-line output). Only `ledger.py` may write a file (`crashes.md`).
+Read-only workflow for **Minecraft Fabric** modpacks across **Windows, Linux, macOS, and Android launcher folders (e.g., PojavLauncher)**. Never execute JARs, never minify configs, and prefer `--json` (compact single-line output). Only `ledger.py` may write files (`crashes.md` and `working.md`).
 
 On **Windows**, use `py -3` or `python` instead of `python3`. On **Android**, Python requires an environment such as **Termux**; launcher data folders (e.g., PojavLauncher, Zalith Launcher) do not include Python. If Python is not available, read only the relevant parts of the log manually (errors, `Caused by:`, `Incompatible mods found!`, `MixinApplyError`, tail lines) and explicitly tell the user that the scripts were not run. Invoke scripts by path relative to this plugin folder so they work from any working directory. See [references/scripts.md](references/scripts.md) for flags and verified launcher paths.
 
@@ -16,7 +16,7 @@ On **Windows**, use `py -3` or `python` instead of `python3`. On **Android**, Py
 - **Mods folder:** `python3 <plugin>/skills/fabcrash/scripts/audit_mods.py <mods_dir> [--mc-version X.Y.Z] [--loader-version X.Y.Z] [--java-version N] --errors-only --json`
 - **Configs:** `python3 <plugin>/skills/fabcrash/scripts/audit_configs.py <path> --json` (`[UNSUPPORTED]` hidden by default; pass `--show-unsupported` only when needed)
 - **MRPACK:** `python3 <plugin>/skills/fabcrash/scripts/check_mrpack.py <pack.mrpack> --errors-only --json`
-- **Save resolved crash:** `python3 <plugin>/skills/fabcrash/scripts/ledger.py [crashes.md] --mc-version ... --loader ... --mod ... --scope Universal|Hardware --root-cause ... --fix ... --evidence ...`
+- **Save to ledger:** `python3 <plugin>/skills/fabcrash/scripts/ledger.py [crashes.md|working.md] --mc-version ... --loader ... --mod ... --scope Universal|Hardware --root-cause ... --fix ... --evidence ...`
 
 ## 2. Classify the Failure
 
@@ -40,7 +40,7 @@ Whenever a crash, conflict, or version issue is found, **automatically activate 
 
 ## 4. Crash & Working Ledgers (`crashes.md` & `working.md`)
 
-**Automatically save using `scripts/ledger.py` without asking the user first** (it only appends to the target ledger file, enforces the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md), and rejects duplicates):
+**Automatically save using `scripts/ledger.py` without asking the user first** (it only appends to the target ledger file, enforces the columns in [references/crash-ledger-template.md](references/crash-ledger-template.md), and rejects duplicates). **After writing, always tell the user which file was written (`crashes.md` or `working.md`) and in which folder.**
 
 - **`crashes.md` (default — crashes & conflicts):**
   - **Resolved crash:** record the exact root cause, fix, and log/line evidence.
@@ -58,12 +58,12 @@ In chat-only environments without disk write access, output the Markdown row in 
 When `/fabcrash auto`, `/fabcrash off`, or `/fabcrash status` is run, reply in plain compact text (no Markdown headings, tables, or box-drawing borders). Read the installed plugin version from `plugin.json`; do not guess or claim it is the latest without checking an official release source.
 
 ```text
-/fabcrash auto | v1.2.2
+/fabcrash auto | v1.3.0
 ✔️ Status: <short note of what will be checked now, e.g. scanning logs, mods/, config/, .mrpack>
 ⚠️ Auto mode uses extra tokens in this chat
 ```
 
-For `/fabcrash off` or `/fabcrash status`, keep the same compact layout (e.g. `/fabcrash off | v1.2.2` + status line). Running `/fabcrash <target>` (such as a log file, `mods/`, `config/`, or `.mrpack`) is **one-shot (1x only)** and does **not** turn on `auto` mode.
+For `/fabcrash off` or `/fabcrash status`, keep the same compact layout (e.g. `/fabcrash off | v1.3.0` + status line). Running `/fabcrash <target>` (such as a log file, `mods/`, `config/`, or `.mrpack`) is **one-shot (1x only)** and does **not** turn on `auto` mode.
 
 Keep auto mode active for the rest of the current session, until the user says `/fabcrash off`. `/fabcrash status` reports the current state. This is a session-only opt-in; never change `rules/AGENTS.md` to `alwaysApply: true` and never imply monitoring continues in future sessions. Do not poll or repeatedly scan local files: inspect only when the user provides or requests a target.
 

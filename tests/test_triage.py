@@ -165,6 +165,36 @@ class TestTriage(unittest.TestCase):
         self.assertIn("requires any version of fabric-api, which is missing!", texts)
         self.assertIn("Install fabric-api", texts)
 
+    def test_triage_keeps_all_15_missing_deps_and_reports_omitted_note(self) -> None:
+        lines = [
+            "[12:00:00] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.10",
+            "[12:00:01] [main/ERROR]: Incompatible mods found!",
+            "net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!",
+            "A potential solution has been determined, this may resolve your problem:",
+        ]
+        for i in range(1, 16):
+            lines.append(f"\t - Install dep_{i:02d}, version 1.0.0 or later.")
+        lines.append("More details:")
+        for i in range(1, 16):
+            lines.append(f"\t - Mod 'Mod {i}' (mod_{i}) 1.0.0 requires any version of dep_{i:02d}, which is missing!")
+        for i in range(60):
+            lines.append(f"\tat net.fabricmc.loader.impl.FabricLoaderImpl.step{i}(FabricLoaderImpl.java:{100 + i})")
+        (self.tmp / "latest.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        report = triage.run_triage(self.tmp, max_chars=4000)
+        log_entry = report["logs"][0]
+        texts = "\n".join(item["text"] for item in log_entry["selected"])
+        for i in range(1, 16):
+            self.assertIn(f"dep_{i:02d}", texts, f"Missing dep_{i:02d} in triage output")
+
+        # Tight cap: must report omitted count and parse_log.py hint.
+        tight = triage.run_triage(self.tmp, max_chars=1200)
+        tight_log = tight["logs"][0]
+        self.assertGreater(tight_log.get("omitted_hits", 0), 0)
+        note = str(tight_log.get("omitted_note", ""))
+        self.assertIn("parse_log.py", note)
+        self.assertIn(str(tight_log["omitted_hits"]), note)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 # fabcrash Script Reference
 
-All scripts use **Python 3 stdlib only**, never execute JARs, and emit compact single-line JSON with `--json`. Only `ledger.py` writes a file (target `crashes.md`).
+All scripts use **Python 3 stdlib only**, never execute JARs, and emit compact single-line JSON with `--json`. Only `ledger.py` writes files (target `crashes.md` or `working.md`).
 
 On **Windows**, run with `py -3` or `python` instead of `python3`. All scripts work from any working directory when invoked by path (e.g., `python3 <plugin>/skills/fabcrash/scripts/triage.py <target>`).
 
@@ -35,9 +35,9 @@ python3 skills/fabcrash/scripts/check_mrpack.py <pack.mrpack|modrinth.index.json
 
 ## `ledger.py`
 ```text
-python3 skills/fabcrash/scripts/ledger.py [crashes.md] --mc-version X.Y.Z --loader X.Y.Z --mod "id ver" --scope Universal|Hardware --root-cause "..." --fix "..." --evidence "file:L12" [--json]
+python3 skills/fabcrash/scripts/ledger.py [crashes.md|working.md] --mc-version X.Y.Z --loader X.Y.Z --mod "id ver" --scope Universal|Hardware --root-cause "..." --fix "..." --evidence "file:L12" [--json]
 ```
-- Appends a new row to `crashes.md` without rewriting existing content (creates the table header only if missing/empty) and rejects duplicates matching normalized `(MC Version, Mod & Version, Root Cause)`.
+- Appends a new row to `crashes.md` (resolved crashes/conflicts) or `working.md` (verified working/compatible mods, with its own header) without rewriting existing content, and rejects duplicates matching normalized `(MC Version, Mod & Version, Root Cause)`.
 
 ## `triage.py`
 ```text
