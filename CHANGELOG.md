@@ -1,0 +1,68 @@
+# Changelog
+
+All notable changes to `fabcrash` are documented in this file.
+
+## [1.3.0] - 2026-12-29
+
+### Added
+- Separate `working.md` ledger for verified working and compatible mod versions, alongside `crashes.md` for resolved crashes and config-fixed conflicts.
+- Windows (PowerShell) install commands alongside Linux/macOS commands in `README.md`.
+- Note on `omitted_note` in `triage.py` output showing how many lines were trimmed and the `parse_log.py` command to inspect the rest.
+
+### Changed
+- `fabcrash` now saves resolved crashes, config-fixed conflicts, and verified working mod versions automatically and tells the user which file and folder were written.
+- `README.md` now opens with a short Quick Start using `/fabcrash path/to/latest.log` and moves direct `python3` commands into a section for users who cloned the repo.
+- Updated `SKILL.md` to explain that Android requires Python via Termux and to fall back to manual log reading when Python is unavailable.
+- Updated `SKILL.md`, `references/scripts.md`, and `commands/fabcrash.md` to document both `crashes.md` and `working.md`.
+- Reduced GitHub Actions CI to Ubuntu (Python 3.11–3.13) plus Windows and macOS (Python 3.12), with concurrency cancellation and a 5-minute timeout to avoid slow macOS queues.
+- Linked Issues & Feedback in `README.md` directly to GitHub Issues.
+
+### Fixed
+- `parse_log.py` now keeps Fabric `"Incompatible mods found!"` details (`requires ... which is missing!` and `Install`/`Replace`/`Remove` suggestions) even when followed by a long stack trace.
+- `triage.py` now keeps all 15 missing dependencies in `"Incompatible mods found!"` logs under default limits instead of cutting off early.
+
+## [1.2.2] - 2026-12-27
+
+### Changed
+- Replaced the box-style `/fabcrash` activation banner with a compact plain-text status showing mode, installed version, planned work, and token warning.
+- Clarified the three modes: `/fabcrash <target>` runs once (1x), `/fabcrash auto` enables monitoring for the current session, and `/fabcrash off` turns it off.
+
+## [1.2.1] - 2026-12-27
+
+### Added
+- Session `/fabcrash status` control and archive/ledger safety limits.
+
+### Changed
+- Polished `/fabcrash auto` output and stability handling.
+
+## [1.2.0] - 2026-12-27
+
+### Added
+- Optional read-only `reach.py` CLI for Modrinth API v2, GitHub issues/PRs, raw repo file reads, and endpoint `doctor` checks using Python stdlib only.
+- Zalith Launcher Android data folder path in the launcher reference list.
+- Two-path config conflict guidance (inspect provided config, or check the Minecraft folder and fall back to best available docs with an accuracy warning) using UTF-8 without BOM.
+
+### Changed
+- Renamed `search-fabric` skill to `search-fabcrash`.
+
+### Fixed
+- `reach.py github issues` now queries both issues and pull requests separately, respects `--state` and `--limit`, handles partial failures, and maps HTTP 422 to `INVALID_QUERY` with the original message.
+- `reach.py github read` now resolves the repository's default branch when `--ref` is omitted and includes a fallback hint when endpoints cannot be reached.
+- `parse_log.py` no longer flags `ClassNotFoundException` on `WARN` `"Error loading class"` lines as `API_MISMATCH`, marks `oshi` `IncompatibleClassChangeError` after processor-info warnings as non-fatal, reports clean `Stopping!` exits as normal, and keeps `CHAIN` strictly to stack-trace lines.
+- `check_mrpack.py` now reports validation errors instead of crashing when `env.client` or `env.server` is a list or object.
+
+## [1.1.0] - 2026-12-27
+
+### Added
+- Automatic Minecraft, Fabric Loader, and Java version detection from log headers in `triage.py`.
+- `--java-version` and `--loader-version` compatibility checks in `audit_mods.py`.
+- Cross-OS GitHub Actions CI covering Ubuntu, Windows, and macOS.
+
+### Changed
+- Expanded `search-fabcrash` guidance with search caps and untrusted-data safety rules.
+
+### Fixed
+- `parse_log.py` no longer reports native library names in normal info lines as crashes, detects `UnsupportedClassVersionError`, `ClassNotFoundException`, and extra Mixin errors, and avoids false silent-exit flags with `--tail 0`.
+- `audit_mods.py` now reports corrupted or encrypted JARs as errors and continues auditing remaining mods.
+- `check_mrpack.py` handles wrong field types safely and warns on untrusted download hosts.
+- `ledger.py` appends new rows without rewriting existing file content.
