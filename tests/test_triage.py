@@ -144,6 +144,27 @@ class TestTriage(unittest.TestCase):
         self.assertEqual(report["mods"]["errors"], 1)
         self.assertTrue(any("[JAVA_INCOMPATIBLE]" in m for m in report["mods"]["messages"]))
 
+    def test_incompatible_mods_explanation_preserved_in_triage(self) -> None:
+        lines = [
+            "[12:00:00] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.10",
+            "[12:00:01] [main/ERROR]: Incompatible mods found!",
+            "net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!",
+            "A potential solution has been determined, this may resolve your problem:",
+            "\t - Install fabric-api, version 0.100.0 or later.",
+            "More details:",
+            "\t - Mod 'Example Mod' (examplemod) 1.0.0 requires any version of fabric-api, which is missing!",
+        ]
+        for i in range(65):
+            lines.append(f"\tat net.fabricmc.loader.impl.FabricLoaderImpl.step{i}(FabricLoaderImpl.java:{100 + i})")
+        (self.tmp / "latest.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        report = triage.run_triage(self.tmp, max_chars=4000)
+        self.assertIn("logs", report)
+        texts = "\n".join(item["text"] for item in report["logs"][0]["selected"])
+        self.assertIn("Incompatible mods found!", texts)
+        self.assertIn("requires any version of fabric-api, which is missing!", texts)
+        self.assertIn("Install fabric-api", texts)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -222,6 +222,37 @@ class TestParseLog(unittest.TestCase):
         chain_lines = [line for _, tag, line in res["selected"] if tag == "CHAIN"]
         self.assertEqual(chain_lines, ["    at com.example.ModA.init(ModA.java:10)"])
 
+    def test_incompatible_mods_keeps_requires_and_install_with_long_trace(self) -> None:
+        import io
+        import json
+        from contextlib import redirect_stdout
+
+        lines = [
+            "[12:00:00] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.10",
+            "[12:00:01] [main/ERROR]: Incompatible mods found!",
+            "net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!",
+            "A potential solution has been determined, this may resolve your problem:",
+            "\t - Install fabric-api, version 0.100.0 or later.",
+            "More details:",
+            "\t - Mod 'Example Mod' (examplemod) 1.0.0 requires any version of fabric-api, which is missing!",
+        ]
+        for i in range(65):
+            lines.append(f"\tat net.fabricmc.loader.impl.FabricLoaderImpl.step{i}(FabricLoaderImpl.java:{100 + i})")
+        log = self.tmp / "latest.log"
+        log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = parse_log.main([str(log), "--max-hits", "12", "--max-chars", "1200", "--json"])
+        self.assertEqual(rc, 0)
+        raw = buf.getvalue().strip()
+        self.assertLessEqual(len(raw), 1200, raw)
+        data = json.loads(raw)
+        texts = "\n".join(item["text"] for item in data["selected"])
+        self.assertIn("Incompatible mods found!", texts)
+        self.assertIn("requires any version of fabric-api, which is missing!", texts)
+        self.assertIn("Install fabric-api", texts)
+
 
 if __name__ == "__main__":
     unittest.main()

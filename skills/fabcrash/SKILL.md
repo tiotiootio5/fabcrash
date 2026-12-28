@@ -7,7 +7,7 @@ description: Diagnose Minecraft Fabric modpack crashes, audit mod conflicts/conf
 
 Read-only workflow for **Minecraft Fabric** modpacks across **Windows, Linux, macOS, and Android launcher folders (e.g., PojavLauncher)**. Never execute JARs, never minify configs, and prefer `--json` (compact single-line output). Only `ledger.py` may write a file (`crashes.md`).
 
-On **Windows**, use `py -3` or `python` instead of `python3`. Invoke scripts by path relative to this plugin folder so they work from any working directory. See [references/scripts.md](references/scripts.md) for flags and verified launcher paths.
+On **Windows**, use `py -3` or `python` instead of `python3`. On **Android**, Python requires an environment such as **Termux**; launcher data folders (e.g., PojavLauncher, Zalith Launcher) do not include Python. If Python is not available, read only the relevant parts of the log manually (errors, `Caused by:`, `Incompatible mods found!`, `MixinApplyError`, tail lines) and explicitly tell the user that the scripts were not run. Invoke scripts by path relative to this plugin folder so they work from any working directory. See [references/scripts.md](references/scripts.md) for flags and verified launcher paths.
 
 ## 1. Pick the Right Script First
 

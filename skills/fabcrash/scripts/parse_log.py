@@ -22,7 +22,8 @@ CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"(Incompatible mods found!?|ModResolutionException|"
             r"Missing or unsupported mandatory dependencies|is incompatible with|"
-            r"requires version|Could not find required mod)",
+            r"requires version|requires\b.*\bwhich is missing!?|Could not find required mod|"
+            r"^\s*[-*]\s*(?:Install|Replace|Remove)\s+)",
             re.IGNORECASE,
         ),
     ),
