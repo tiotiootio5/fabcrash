@@ -195,6 +195,34 @@ class TestTriage(unittest.TestCase):
         self.assertIn("parse_log.py", note)
         self.assertIn(str(tight_log["omitted_hits"]), note)
 
+    def test_triage_displays_warnings_uncaught_and_stderr_repeats(self) -> None:
+        (self.tmp / "latest.log").write_text(
+            "[12:00:00] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.10\n"
+            "[12:00:01] [main/WARN]: Warnings were found!\n"
+            " - Mod 'Debugify' (debugify) conflicts with any version of 'ToolTip Fix' (tooltipfix)!\n"
+            "[12:00:02] [Render thread/INFO]: [STDERR]: com.google.gson.JsonSyntaxException: bad json\n"
+            "[12:00:03] [Render thread/INFO]: [STDERR]: com.google.gson.JsonSyntaxException: bad json\n"
+            "[12:00:04] [Render thread/INFO]: [STDERR]: com.google.gson.JsonSyntaxException: bad json\n"
+            "[12:00:10] [Render thread/ERROR]: Uncaught exception in thread \"Render thread\"\n"
+            "java.util.ConcurrentModificationException: null\n"
+            "\tat java.base/java.util.HashMap$HashIterator.nextNode(HashMap.java:1605)\n"
+            "\tat dev.lambdaurora.lambdynlights.LambDynLights.tick(LambDynLights.java:142)\n"
+            "[12:05:00] [Render thread/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        report = triage.run_triage(self.tmp, max_chars=4000)
+        selected = report["logs"][0]["selected"]
+        texts = "\n".join(it["text"] for it in selected)
+        self.assertIn("Warnings were found!", texts)
+        self.assertIn("Debugify", texts)
+        self.assertIn("ToolTip Fix", texts)
+        self.assertIn("ConcurrentModificationException", texts)
+        self.assertIn("lambdynlights", texts)
+        stderr_hits = [it for it in selected if "JsonSyntaxException" in it["text"]]
+        self.assertEqual(len(stderr_hits), 1)
+        self.assertEqual(stderr_hits[0]["tag"], "NON_FATAL")
+        self.assertEqual(stderr_hits[0]["repeats"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

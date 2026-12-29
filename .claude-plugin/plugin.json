@@ -1,6 +1,6 @@
 {
   "name": "fabcrash",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "Diagnose Minecraft Fabric modpack crashes, audit mod conflicts, configs, and .mrpack archives, and track resolved crashes with compact stdlib scripts.",
   "author": {
     "name": "tiotiootio5"
