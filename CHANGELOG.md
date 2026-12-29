@@ -2,6 +2,17 @@
 
 All notable changes to `fabcrash` are documented in this file.
 
+## [1.3.2] - 2026-12-29
+
+### Fixed
+- `parse_log.py` now keeps `"Warnings were found!"` blocks (such as mod conflict warnings) as non-fatal `WARNING` lines even when the game exits normally.
+- `"Uncaught exception in thread"` entries now include the exception name and the first mod stack frame (skipping standard JVM/Minecraft/Fabric frames).
+- Repeated `[STDERR]` exceptions are now deduplicated to one entry with their repeat count and marked as `NON_FATAL`.
+- Prevented already-deduplicated lines from reappearing as duplicate `CTX` entries.
+
+### Changed
+- GitHub Actions CI now uses a single workflow concurrency group so newer PR or `main` runs immediately cancel older queued runs.
+
 ## [1.3.1] - 2026-12-28
 
 ### Added

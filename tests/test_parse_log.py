@@ -253,6 +253,67 @@ class TestParseLog(unittest.TestCase):
         self.assertIn("requires any version of fabric-api, which is missing!", texts)
         self.assertIn("Install fabric-api", texts)
 
+    def test_warnings_were_found_kept_even_on_normal_exit(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "[12:00:00] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.16.10\n"
+            "[12:00:01] [main/WARN]: Warnings were found!\n"
+            " - Mod 'Debugify' (debugify) 1.21.1+1.0 conflicts with any version of 'ToolTip Fix' (tooltipfix)!\n"
+            " - While this won't prevent you from starting the game, issues may occur.\n"
+            "[12:00:02] [main/INFO]: Loading 100 mods:\n"
+            "[12:05:00] [Render thread/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log)
+        self.assertTrue(res["normal_shutdown"])
+        self.assertIn("WARNING", res["category_counts"])
+        warning_lines = [line for _, tag, line in res["selected"] if tag == "WARNING"]
+        joined = "\n".join(warning_lines)
+        self.assertIn("Warnings were found!", joined)
+        self.assertIn("Debugify", joined)
+        self.assertIn("ToolTip Fix", joined)
+
+    def test_uncaught_exception_includes_exception_and_first_mod_frame(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "[12:00:10] [Render thread/ERROR]: Uncaught exception in thread \"Render thread\"\n"
+            "java.util.ConcurrentModificationException: null\n"
+            "\tat java.base/java.util.HashMap$HashIterator.nextNode(HashMap.java:1605)\n"
+            "\tat java.base/java.util.HashMap$KeyIterator.next(HashMap.java:1628)\n"
+            "\tat dev.lambdaurora.lambdynlights.LambDynLights.tick(LambDynLights.java:142)\n"
+            "\tat net.minecraft.class_310.method_1574(class_310.java:1900)\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log, context_lines=0)
+        texts = "\n".join(line for _, _, line in res["selected"])
+        self.assertIn("Uncaught exception in thread", texts)
+        self.assertIn("ConcurrentModificationException", texts)
+        self.assertIn("lambdynlights", texts)
+
+    def test_stderr_repeated_exception_deduped_and_non_fatal(self) -> None:
+        import io
+        import json
+        from contextlib import redirect_stdout
+
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "[12:00:05] [Render thread/INFO]: [STDERR]: com.google.gson.JsonSyntaxException: bad json from debugify\n"
+            "[12:00:06] [Render thread/INFO]: [STDERR]: com.google.gson.JsonSyntaxException: bad json from debugify\n"
+            "[12:00:07] [Render thread/INFO]: [STDERR]: com.google.gson.JsonSyntaxException: bad json from debugify\n"
+            "[12:05:00] [Render thread/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = parse_log.main([str(log), "--json"])
+        self.assertEqual(rc, 0)
+        data = json.loads(buf.getvalue())
+        self.assertTrue(data["normal_shutdown"])
+        stderr_hits = [it for it in data["selected"] if "JsonSyntaxException" in it["text"]]
+        self.assertEqual(len(stderr_hits), 1)
+        self.assertEqual(stderr_hits[0]["tag"], "NON_FATAL")
+        self.assertEqual(stderr_hits[0]["repeats"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

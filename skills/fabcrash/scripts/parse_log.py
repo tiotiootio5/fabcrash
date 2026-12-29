@@ -61,7 +61,7 @@ CATEGORY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
     (
         "ERROR_LINE",
-        re.compile(r"(\bERROR\b|\bFATAL\b|Caused by:|Exception in thread)"),
+        re.compile(r"(\bERROR\b|\bFATAL\b|Caused by:|Uncaught exception in thread|Exception in thread)"),
     ),
 ]
 
@@ -81,6 +81,16 @@ HIGH_PRIORITY_CATS = {"DEPENDENCY_ERROR", "MIXIN_FAILURE", "API_MISMATCH", "NATI
 WARN_ERROR_LOADING_CLASS_RE = re.compile(r"\bWARN\b.*Error loading class.*ClassNotFoundException")
 OSHI_GROUP_PROCESSOR_RE = re.compile(r"Failed retrieving info for group processor")
 STACK_TRACE_LINE_RE = re.compile(r"^\s*(?:at\s+|Caused by:|\.\.\.\s+\d+\s+more)")
+WARNINGS_FOUND_RE = re.compile(r"Warnings were found!?", re.IGNORECASE)
+WARNING_BULLET_RE = re.compile(r"^\s*[-*•]\s+")
+UNCAUGHT_EXCEPTION_RE = re.compile(r"(Uncaught exception in thread|Exception in thread)", re.IGNORECASE)
+EXCEPTION_CLASS_LINE_RE = re.compile(r"^\s*[\w.$]+(?:Exception|Error)\b")
+NON_MOD_FRAME_RE = re.compile(
+    r"^\s*at\s+(?:[\w.$]+/)?(?:java\.|javax\.|jdk\.|sun\.|com\.sun\.|"
+    r"net\.minecraft\.|net\.fabricmc\.|org\.spongepowered\.|"
+    r"org\.lwjgl\.|org\.slf4j\.|org\.apache\.|io\.netty\.|com\.google\.|it\.unimi\.)"
+)
+STDERR_EXCEPTION_RE = re.compile(r"\[STDERR\]:\s*[\w.$]*(?:Exception|Error)\b")
 
 
 def _configure_stdio() -> None:
@@ -93,7 +103,7 @@ def _configure_stdio() -> None:
 
 
 def is_high_priority(cat: str, line: str) -> bool:
-    return cat in HIGH_PRIORITY_CATS or "Caused by:" in line
+    return cat in HIGH_PRIORITY_CATS or "Caused by:" in line or bool(UNCAUGHT_EXCEPTION_RE.search(line))
 
 
 def normalize_for_dedup(line: str) -> str:
@@ -108,6 +118,8 @@ def classify_line(line: str, is_hs_err: bool = False) -> str | None:
             return category
     if NATIVE_LIB_RE.search(line) and (is_hs_err or NATIVE_CRASH_CONTEXT_RE.search(line)):
         return "NATIVE_JVM_CRASH"
+    if STDERR_EXCEPTION_RE.search(line):
+        return "NON_FATAL"
     return None
 
 
@@ -140,6 +152,10 @@ def parse_log_file(
     last_non_empty_line = ""
     saw_normal_shutdown = False
     oshi_pending = 0
+    warnings_block_remaining = 0
+    uncaught_lines_left = 0
+    uncaught_need_exc = False
+    uncaught_need_mod_frame = False
 
     # Cap internal buffers generously to protect memory on huge logs while
     # still preserving high-priority hits even after thousands of noise ERRORs.
@@ -170,7 +186,46 @@ def parse_log_file(
                 cat = "NON_FATAL"
                 oshi_pending = 0
 
-            if cat is not None:
+            if WARNINGS_FOUND_RE.search(line):
+                cat = "WARNING"
+                warnings_block_remaining = 20
+            elif warnings_block_remaining > 0:
+                if not line.strip() or TIMESTAMP_PREFIX_RE.match(line) or STACK_TRACE_LINE_RE.match(line):
+                    warnings_block_remaining = 0
+                elif WARNING_BULLET_RE.match(line) and cat is None:
+                    cat = "WARNING"
+                    warnings_block_remaining -= 1
+                else:
+                    warnings_block_remaining -= 1
+
+            captured_uncaught = False
+            if uncaught_lines_left > 0:
+                if not line.strip() or TIMESTAMP_PREFIX_RE.match(line):
+                    uncaught_lines_left = 0
+                    uncaught_need_exc = False
+                    uncaught_need_mod_frame = False
+                else:
+                    if uncaught_need_exc and EXCEPTION_CLASS_LINE_RE.match(line):
+                        if (high_cap == 0 or len(high_hits) < high_cap) and lineno not in included_lines:
+                            high_hits.append((lineno, "CHAIN", line))
+                            included_lines.add(lineno)
+                        uncaught_need_exc = False
+                        captured_uncaught = True
+                    elif (
+                        uncaught_need_mod_frame
+                        and line.lstrip().startswith("at ")
+                        and not NON_MOD_FRAME_RE.match(line)
+                    ):
+                        if (high_cap == 0 or len(high_hits) < high_cap) and lineno not in included_lines:
+                            high_hits.append((lineno, "CHAIN", line))
+                            included_lines.add(lineno)
+                        uncaught_need_mod_frame = False
+                        captured_uncaught = True
+                    uncaught_lines_left -= 1
+                    if not uncaught_need_exc and not uncaught_need_mod_frame:
+                        uncaught_lines_left = 0
+
+            if cat is not None and not captured_uncaught:
                 category_counts[cat] += 1
                 norm = normalize_for_dedup(line)
                 dedup_counts[norm] += 1
@@ -179,13 +234,17 @@ def parse_log_file(
                     if is_high_priority(cat, line):
                         if high_cap == 0 or len(high_hits) < high_cap:
                             for plno, pline in prev_buf:
-                                if plno not in included_lines:
+                                if plno not in included_lines and normalize_for_dedup(pline) not in dedup_counts:
                                     high_hits.append((plno, "CTX", pline))
                                     included_lines.add(plno)
                             if lineno not in included_lines:
                                 high_hits.append((lineno, cat, line))
                                 included_lines.add(lineno)
-                            if "Caused by:" in line or cat in ("MIXIN_FAILURE", "API_MISMATCH"):
+                            if UNCAUGHT_EXCEPTION_RE.search(line):
+                                uncaught_lines_left = 25
+                                uncaught_need_exc = not bool(EXCEPTION_CLASS_LINE_RE.search(line))
+                                uncaught_need_mod_frame = True
+                            elif "Caused by:" in line or cat in ("MIXIN_FAILURE", "API_MISMATCH"):
                                 chain_remaining = 3
                             post_context_remaining = context_lines
                         else:
@@ -197,7 +256,7 @@ def parse_log_file(
                                 included_lines.add(lineno)
                         else:
                             omitted_hits += 1
-            elif chain_remaining > 0 and line.strip():
+            elif not captured_uncaught and chain_remaining > 0 and line.strip():
                 if STACK_TRACE_LINE_RE.match(line):
                     if high_cap == 0 or len(high_hits) < high_cap:
                         if lineno not in included_lines:
@@ -206,7 +265,7 @@ def parse_log_file(
                     chain_remaining -= 1
                 else:
                     chain_remaining = 0
-            elif post_context_remaining > 0:
+            elif not captured_uncaught and post_context_remaining > 0:
                 if high_cap == 0 or len(high_hits) < high_cap:
                     if lineno not in included_lines:
                         high_hits.append((lineno, "CTX", line))
@@ -302,11 +361,15 @@ def build_assessment(result: dict) -> dict[str, list[str]]:
 
     if result.get("normal_shutdown"):
         confirmed.append("Game exited normally (log ended with 'Stopping!' and no crash signatures).")
+        if "WARNING" in counts:
+            contributing.append(f"Fabric warning lines detected ({counts['WARNING']}); non-fatal.")
         if "NON_FATAL" in counts:
             contributing.append(f"Non-fatal warnings/errors detected ({counts['NON_FATAL']}).")
         if "ERROR_LINE" in counts:
             contributing.append(f"Other ERROR/FATAL/exception lines present ({counts['ERROR_LINE']}) are non-fatal (game exited normally).")
     else:
+        if "WARNING" in counts:
+            contributing.append(f"Fabric warning lines detected ({counts['WARNING']}); non-fatal.")
         if "NON_FATAL" in counts:
             contributing.append(f"Non-fatal warnings/errors detected ({counts['NON_FATAL']}).")
         if "ERROR_LINE" in counts:

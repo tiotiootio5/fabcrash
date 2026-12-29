@@ -58,7 +58,7 @@ In chat-only environments without disk write access, output the Markdown row in 
 Every time `/fabcrash` is used (including `auto`, `off`, `status`, one-shot targets, and no-argument calls), start the **first line** of the reply with:
 
 ```text
-🧵💥 fabcrash v1.3.1
+🧵💥 fabcrash v1.3.2
 ```
 
 Read the installed plugin version from `plugin.json`; do not guess or claim it is the latest without checking an official release source. Show `🧵💥` **only once per reply** (no ASCII art, boxes, tables, or image files). Never put `🧵💥` inside `--json` output, `crashes.md`, or `working.md`.
@@ -66,7 +66,7 @@ Read the installed plugin version from `plugin.json`; do not guess or claim it i
 For `/fabcrash auto`, `/fabcrash off`, or `/fabcrash status`, follow that first line with a short plain-text status:
 
 ```text
-🧵💥 fabcrash v1.3.1
+🧵💥 fabcrash v1.3.2
 ✔️ auto ON — <short note of what will be checked now, e.g. scanning logs, mods/, config/, .mrpack>
 ⚠️ Auto mode uses extra tokens in this chat
 ```

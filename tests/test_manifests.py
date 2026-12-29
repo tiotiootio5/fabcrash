@@ -17,7 +17,7 @@ class TestManifestsAndDocs(unittest.TestCase):
         codex = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
 
         self.assertEqual(ag["name"], "fabcrash")
-        self.assertEqual(ag["version"], "1.3.1")
+        self.assertEqual(ag["version"], "1.3.2")
         self.assertEqual(claude["name"], "fabcrash")
         self.assertEqual(market["plugins"][0]["name"], "fabcrash")
         self.assertEqual(market["plugins"][0]["source"], "./")
