@@ -87,10 +87,12 @@ UNCAUGHT_EXCEPTION_RE = re.compile(r"(Uncaught exception in thread|Exception in 
 EXCEPTION_CLASS_LINE_RE = re.compile(r"^\s*[\w.$]+(?:Exception|Error)\b")
 NON_MOD_FRAME_RE = re.compile(
     r"^\s*at\s+(?:[\w.$]+/)?(?:java\.|javax\.|jdk\.|sun\.|com\.sun\.|"
-    r"net\.minecraft\.|net\.fabricmc\.|org\.spongepowered\.|"
+    r"net\.minecraft\.|net\.fabricmc\.|com\.mojang\.|org\.spongepowered\.|"
     r"org\.lwjgl\.|org\.slf4j\.|org\.apache\.|io\.netty\.|com\.google\.|it\.unimi\.)"
 )
 STDERR_EXCEPTION_RE = re.compile(r"\[STDERR\]:\s*[\w.$]*(?:Exception|Error)\b")
+MAX_WARNINGS_BLOCK_LINES = 50
+MAX_UNCAUGHT_TRACE_LINES = 50
 
 
 def _configure_stdio() -> None:
@@ -188,7 +190,7 @@ def parse_log_file(
 
             if WARNINGS_FOUND_RE.search(line):
                 cat = "WARNING"
-                warnings_block_remaining = 20
+                warnings_block_remaining = MAX_WARNINGS_BLOCK_LINES
             elif warnings_block_remaining > 0:
                 if not line.strip() or TIMESTAMP_PREFIX_RE.match(line) or STACK_TRACE_LINE_RE.match(line):
                     warnings_block_remaining = 0
@@ -241,7 +243,7 @@ def parse_log_file(
                                 high_hits.append((lineno, cat, line))
                                 included_lines.add(lineno)
                             if UNCAUGHT_EXCEPTION_RE.search(line):
-                                uncaught_lines_left = 25
+                                uncaught_lines_left = MAX_UNCAUGHT_TRACE_LINES
                                 uncaught_need_exc = not bool(EXCEPTION_CLASS_LINE_RE.search(line))
                                 uncaught_need_mod_frame = True
                             elif "Caused by:" in line or cat in ("MIXIN_FAILURE", "API_MISMATCH"):

@@ -208,6 +208,17 @@ def validate_archive(target: Path) -> tuple[object | None, list[str], list[str]]
             )
         if len(set(names)) != len(names):
             errors.append("archive contains duplicate member names")
+        seen_lower: set[str] = set()
+        dup_ci: set[str] = set()
+        for member in names:
+            key = member.lower()
+            if key in seen_lower:
+                dup_ci.add(member)
+            seen_lower.add(key)
+        if dup_ci:
+            warnings.append(
+                f"archive contains case-insensitive duplicate member name(s): {sorted(dup_ci)[0]!r}"
+            )
         for member in names:
             check_name = member.rstrip("/")
             if not check_name:
@@ -222,7 +233,36 @@ def validate_archive(target: Path) -> tuple[object | None, list[str], list[str]]
             and total_uncompressed <= MAX_ARCHIVE_UNCOMPRESSED_BYTES
             and not oversize
         ):
-            corrupt = zf.testzip()
+            actual_total = 0
+            for info in infos:
+                if info.is_dir():
+                    continue
+                member_read = 0
+                try:
+                    with zf.open(info, "r") as fh:
+                        while True:
+                            chunk = fh.read(65536)
+                            if not chunk:
+                                break
+                            member_read += len(chunk)
+                            actual_total += len(chunk)
+                            if member_read > MAX_ARCHIVE_ENTRY_BYTES:
+                                errors.append(
+                                    f"archive member exceeds actual size limit: {info.filename!r} "
+                                    f"(> {MAX_ARCHIVE_ENTRY_BYTES} bytes)"
+                                )
+                                break
+                            if actual_total > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
+                                errors.append(
+                                    f"archive actual uncompressed size exceeds limit "
+                                    f"(> {MAX_ARCHIVE_UNCOMPRESSED_BYTES} bytes)"
+                                )
+                                break
+                except zipfile.BadZipFile:
+                    corrupt = info.filename
+                    break
+                if member_read > MAX_ARCHIVE_ENTRY_BYTES or actual_total > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
+                    break
         if corrupt is not None:
             errors.append(f"archive CRC integrity check failed on member '{corrupt}'")
 
@@ -237,7 +277,15 @@ def validate_archive(target: Path) -> tuple[object | None, list[str], list[str]]
                 f"(> {MAX_INDEX_BYTES} bytes)"
             )
             return None, errors, warnings
-        index = json.loads(zf.read(index_info).decode("utf-8-sig"))
+        with zf.open(index_info, "r") as fh:
+            raw_index = fh.read(MAX_INDEX_BYTES + 1)
+        if len(raw_index) > MAX_INDEX_BYTES:
+            errors.append(
+                f"modrinth.index.json exceeds actual size limit "
+                f"(> {MAX_INDEX_BYTES} bytes)"
+            )
+            return None, errors, warnings
+        index = json.loads(raw_index.decode("utf-8-sig"))
         idx_errors, idx_warnings = validate_index(index)
         errors.extend(idx_errors)
         warnings.extend(idx_warnings)

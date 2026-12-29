@@ -314,6 +314,37 @@ class TestParseLog(unittest.TestCase):
         self.assertEqual(stderr_hits[0]["tag"], "NON_FATAL")
         self.assertEqual(stderr_hits[0]["repeats"], 3)
 
+    def test_uncaught_exception_skips_com_mojang_frame(self) -> None:
+        log = self.tmp / "latest.log"
+        log.write_text(
+            "[12:00:10] [Render thread/ERROR]: Uncaught exception in thread \"Render thread\"\n"
+            "java.lang.IllegalStateException: boom\n"
+            "\tat com.mojang.blaze3d.systems.RenderSystem.assertOnRenderThread(RenderSystem.java:100)\n"
+            "\tat dev.example.mymod.MyModClient.render(MyModClient.java:42)\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log, context_lines=0)
+        chain_lines = [line for _, tag, line in res["selected"] if tag == "CHAIN"]
+        joined = "\n".join(chain_lines)
+        self.assertNotIn("com.mojang.blaze3d", joined)
+        self.assertIn("dev.example.mymod", joined)
+
+    def test_warnings_block_captures_over_20_bullets(self) -> None:
+        log = self.tmp / "latest.log"
+        bullets = "".join(
+            f" - Mod 'WarnMod{i}' (warnmod{i}) 1.0 conflicts with 'OtherMod{i}'!\n"
+            for i in range(1, 31)
+        )
+        log.write_text(
+            "[12:00:01] [main/WARN]: Warnings were found!\n"
+            + bullets
+            + "[12:05:00] [Render thread/INFO]: Stopping!\n",
+            encoding="utf-8",
+        )
+        res = parse_log.parse_log_file(log, max_hits=60)
+        warning_lines = [line for _, tag, line in res["selected"] if tag == "WARNING"]
+        self.assertTrue(any("WarnMod30" in ln for ln in warning_lines), warning_lines[-5:])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,12 +6,12 @@ Find the real cause of a Minecraft Fabric crash before your AI agent blames the 
 
 <br clear="left"/>
 
-`fabcrash` is a read-only CLI tool and agent plugin (v1.3.2) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents. It uses **Python 3 stdlib only** — no `pip install`, no API key, and it never runs mod JARs or edits your configs.
+`fabcrash` is a read-only CLI tool and agent plugin (v1.3.3) for **Antigravity**, **Claude Code**, **Codex**, **Cursor**, and other `AGENTS.md`-compatible agents. It uses **Python 3 stdlib only** — no `pip install`, no API key, and it never runs mod JARs or edits your configs.
 
-![Version](https://img.shields.io/badge/Version-1.3.2-0969da)
+![Version](https://img.shields.io/badge/Version-1.3.3-0969da)
 ![Python](https://img.shields.io/badge/Python-3.11%E2%80%933.13%20stdlib-3776AB?logo=python&logoColor=white)
 ![Agents](https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-1f2937)
-![Tests](https://img.shields.io/badge/Tests-77%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/Tests-86%20passing-2ea44f)
 ![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red)
 
 ## Quick Start
@@ -200,7 +200,7 @@ Pasting a 2,000-line `latest.log` into an AI chat wastes context and often leads
 python3 -m unittest discover -s tests -v
 ```
 
-Currently **77/77 tests pass** using Python stdlib only. GitHub Actions CI is configured for manifest validation, Python syntax checks, and the full unittest suite on `ubuntu-latest` (Python 3.11–3.13), `windows-latest` (Python 3.12), and `macos-latest` (Python 3.12).
+Currently **86/86 tests pass** using Python stdlib only. GitHub Actions CI is configured for manifest validation, Python syntax checks, and the full unittest suite on `ubuntu-latest` (Python 3.11–3.13), `windows-latest` (Python 3.12), and `macos-latest` (Python 3.12).
 
 ## Structure
 
@@ -232,7 +232,7 @@ fabcrash/
 │   │       └── triage.py
 │   └── search-fabcrash/
 │       └── SKILL.md
-└── tests/                                   # 77 unittest cases (stdlib only)
+└── tests/                                   # 86 unittest cases (stdlib only)
 ```
 
 ## Changelog

@@ -25,6 +25,7 @@ except ImportError:  # pragma: no cover
     tomllib = None
 
 UTF8_BOM = b"\xef\xbb\xbf"
+MAX_CONFIG_FILE_BYTES = 8 * 1024 * 1024
 SKIP_DIRS = {".git", "__pycache__", "node_modules"}
 SUPPORTED_EXTENSIONS = {".json", ".toml"}
 KNOWN_UNSUPPORTED_EXTENSIONS = {
@@ -102,11 +103,15 @@ def _strip_json_comments(text: str) -> tuple[str, bool]:
 def iter_config_files(paths: list[Path]) -> list[Path]:
     result: list[Path] = []
     for path in paths:
+        if path.is_symlink():
+            continue
         if path.is_file():
             result.append(path)
         elif path.is_dir():
             for child in sorted(path.rglob("*")):
                 if any(part in SKIP_DIRS for part in child.parts):
+                    continue
+                if child.is_symlink():
                     continue
                 if child.is_file():
                     result.append(child)
@@ -122,6 +127,10 @@ def audit_file(path: Path) -> tuple[list[str], list[str], list[str]]:
     warnings: list[str] = []
     unsupported: list[str] = []
 
+    if path.is_symlink():
+        warnings.append(f"[WARNING] {path}: symlink skipped for safety")
+        return errors, warnings, unsupported
+
     suffix = path.suffix.lower()
     is_options_txt = path.name.lower() == "options.txt"
     if suffix not in SUPPORTED_EXTENSIONS and not is_options_txt:
@@ -136,6 +145,12 @@ def audit_file(path: Path) -> tuple[list[str], list[str], list[str]]:
         return errors, warnings, unsupported
 
     try:
+        if path.stat().st_size > MAX_CONFIG_FILE_BYTES:
+            warnings.append(
+                f"[WARNING] {path}: file exceeds size limit "
+                f"(> {MAX_CONFIG_FILE_BYTES} bytes, skipped)"
+            )
+            return errors, warnings, unsupported
         raw = path.read_bytes()
     except OSError as exc:
         errors.append(f"[ERROR] {path}: failed to read file ({exc})")
