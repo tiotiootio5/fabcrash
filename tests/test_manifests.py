@@ -17,7 +17,7 @@ class TestManifestsAndDocs(unittest.TestCase):
         codex = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
 
         self.assertEqual(ag["name"], "fabcrash")
-        self.assertEqual(ag["version"], "1.3.2")
+        self.assertEqual(ag["version"], "1.3.3")
         self.assertEqual(claude["name"], "fabcrash")
         self.assertEqual(market["plugins"][0]["name"], "fabcrash")
         self.assertEqual(market["plugins"][0]["source"], "./")
@@ -44,8 +44,11 @@ class TestManifestsAndDocs(unittest.TestCase):
             "skills/fabcrash/scripts/check_mrpack.py",
             "skills/fabcrash/scripts/ledger.py",
             "skills/fabcrash/scripts/parse_log.py",
+            "skills/fabcrash/scripts/reach.py",
             "skills/fabcrash/scripts/triage.py",
             "skills/search-fabcrash/SKILL.md",
+            "assets/icon.svg",
+            "CHANGELOG.md",
             "README.md",
             "LICENSE",
         ]

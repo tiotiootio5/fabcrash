@@ -365,14 +365,29 @@ def _validate_zip_resource_limits(zf: zipfile.ZipFile) -> str | None:
     return None
 
 
+def _read_zip_member_limited(
+    zf: zipfile.ZipFile,
+    info: zipfile.ZipInfo,
+    max_bytes: int,
+    label: str | None = None,
+) -> bytes:
+    """Read a zip member while enforcing max_bytes against actual decompressed bytes."""
+    name = label or info.filename
+    if info.file_size > max_bytes:
+        raise ValueError(f"{name} exceeds size limit (> {max_bytes} bytes)")
+    with zf.open(info, "r") as fh:
+        data = fh.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"{name} exceeds size limit (> {max_bytes} bytes)")
+    return data
+
+
 def read_fabric_mod_json(zf: zipfile.ZipFile) -> dict | None:
     try:
         info = zf.getinfo("fabric.mod.json")
     except KeyError:
         return None
-    if info.file_size > MAX_FABRIC_METADATA_BYTES:
-        raise ValueError("fabric.mod.json exceeds size limit")
-    raw = zf.read(info)
+    raw = _read_zip_member_limited(zf, info, MAX_FABRIC_METADATA_BYTES, "fabric.mod.json")
     data = json.loads(raw.decode("utf-8-sig", errors="replace"), strict=False)
     if not isinstance(data, dict):
         raise ValueError("fabric.mod.json top-level value must be a JSON object")
@@ -384,6 +399,7 @@ def _collect_nested_mod_ids(
     max_depth: int = 4,
     _depth: int = 0,
     _prefix: str = "",
+    _budget: list[int] | None = None,
 ) -> dict[str, list[tuple[str, str]]]:
     """Recursively read metadata of bundled JiJ jars under META-INF/jars/ without extracting."""
     import io
@@ -391,16 +407,20 @@ def _collect_nested_mod_ids(
     nested: dict[str, list[tuple[str, str]]] = defaultdict(list)
     if _depth >= max_depth:
         return nested
+    if _budget is None:
+        _budget = [MAX_JAR_UNCOMPRESSED_BYTES]
 
     for member in zf.namelist():
         if not (member.startswith("META-INF/jars/") and member.endswith(".jar")):
             continue
+        if _budget[0] <= 0:
+            break
         label = f"{_prefix}!/{member}" if _prefix else member
         try:
             member_info = zf.getinfo(member)
-            if member_info.file_size > MAX_JAR_ENTRY_BYTES:
-                continue
-            jar_bytes = zf.read(member_info)
+            entry_limit = min(MAX_JAR_ENTRY_BYTES, _budget[0])
+            jar_bytes = _read_zip_member_limited(zf, member_info, entry_limit, label)
+            _budget[0] -= len(jar_bytes)
             with zipfile.ZipFile(io.BytesIO(jar_bytes), "r") as nzf:
                 resource_error = _validate_zip_resource_limits(nzf)
                 if resource_error:
@@ -419,6 +439,7 @@ def _collect_nested_mod_ids(
                     max_depth=max_depth,
                     _depth=_depth + 1,
                     _prefix=label,
+                    _budget=_budget,
                 )
                 for d_id, d_entries in deeper.items():
                     nested[d_id].extend(d_entries)
@@ -484,7 +505,6 @@ def audit_mods_dir(
                     continue
                 meta = read_fabric_mod_json(zf)
                 if meta is None:
-                    warnings += 1
                     messages.append(f"[INFO] {jar.name}: no fabric.mod.json (not a Fabric mod or library jar)")
                     continue
                 mod_id = str(meta.get("id", "")).strip()
@@ -544,7 +564,6 @@ def audit_mods_dir(
                     1 for c in class_names if OBFUSCATED_SEGMENT_RE.match(Path(c).stem)
                 )
                 if class_names and obfuscated_count >= 10 and obfuscated_count / len(class_names) > 0.6:
-                    warnings += 1
                     messages.append(
                         f"[INFO] {jar.name} ({mod_id} {version}): "
                         f"{obfuscated_count}/{len(class_names)} classes have 1-2 char names "
@@ -555,9 +574,11 @@ def audit_mods_dir(
                     missing: set[str] = set()
                     for member in class_names:
                         member_info = zf.getinfo(member)
-                        if member_info.file_size > MAX_JAR_ENTRY_BYTES:
+                        try:
+                            class_bytes = _read_zip_member_limited(zf, member_info, MAX_JAR_ENTRY_BYTES, member)
+                        except ValueError:
                             continue
-                        for entry in extract_class_utf8_strings(zf.read(member_info)):
+                        for entry in extract_class_utf8_strings(class_bytes):
                             if "_" not in entry:
                                 continue
                             for sym in SYMBOL_RE.findall(entry):
@@ -676,6 +697,12 @@ def audit_mods_dir(
                             messages.append(
                                 f"[{field.upper()}] {mod_label} {field} {target_id} "
                                 f"({_format_constraint(constraint)}) -> target is '{rt_ver}'"
+                            )
+                        elif res is None:
+                            warnings += 1
+                            messages.append(
+                                f"[{field.upper()}_UNKNOWN] {mod_label} declares {field} '{target_id}' "
+                                f"({_format_constraint(constraint)}); cannot verify target '{rt_ver}'"
                             )
                     continue
                 if target_id not in provided_ids:
