@@ -147,6 +147,15 @@ def _trim_list_section(sec: dict[str, object], list_key: str, omitted_key: str, 
         sec[omitted_key] = int(sec.get(omitted_key, 0)) + 1
 
 
+def _omitted_note(count: int, log_path: Path) -> str:
+    py_cmd = "python" if sys.platform == "win32" else "python3"
+    parse_script = SCRIPTS_DIR / "parse_log.py"
+    return (
+        f"{count} line(s) omitted; run: "
+        f"{py_cmd} \"{parse_script}\" \"{log_path}\" --max-hits 0 --max-chars 0 --json"
+    )
+
+
 def run_triage(
     root: Path,
     mc_version: str | None = None,
@@ -176,10 +185,7 @@ def run_triage(
         ]
         for log_path, item in zip(logs, report["logs"]):
             if isinstance(item, dict) and int(item.get("omitted_hits", 0)) > 0:
-                item["omitted_note"] = (
-                    f"{int(item['omitted_hits'])} line(s) omitted; run: "
-                    f"python3 skills/fabcrash/scripts/parse_log.py \"{log_path}\" --max-hits 0 --max-chars 0 --json"
-                )
+                item["omitted_note"] = _omitted_note(int(item["omitted_hits"]), log_path)
 
     mods_dir = game_root / "mods"
     if mods_dir.is_dir():
@@ -223,10 +229,9 @@ def run_triage(
                 if isinstance(item, dict):
                     item.pop("tail", None)
         if _size() > max_chars:
-            for key in ("configs", "mods"):
-                sec = report.get(key)
-                if isinstance(sec, dict):
-                    _trim_list_section(sec, "warnings", "omitted_warnings", _size, max_chars)
+            sec = report.get("configs")
+            if isinstance(sec, dict):
+                _trim_list_section(sec, "warnings", "omitted_warnings", _size, max_chars)
         if _size() > max_chars:
             log_items = report.get("logs", []) if isinstance(report.get("logs"), list) else []
             for log_idx, item in enumerate(log_items):
@@ -244,10 +249,7 @@ def run_triage(
                                 if pred(item["selected"][idx]):
                                     item["selected"].pop(idx)
                                     item["omitted_hits"] = int(item.get("omitted_hits", 0)) + 1
-                                    item["omitted_note"] = (
-                                        f"{item['omitted_hits']} line(s) omitted; run: "
-                                        f"python3 skills/fabcrash/scripts/parse_log.py \"{log_path}\" --max-hits 0 --max-chars 0 --json"
-                                    )
+                                    item["omitted_note"] = _omitted_note(int(item["omitted_hits"]), log_path)
                                     removed = True
                                     break
                             if not removed:

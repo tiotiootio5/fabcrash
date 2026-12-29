@@ -376,6 +376,51 @@ class TestAuditMods(unittest.TestCase):
         self.assertTrue(any("encrypted.jar" in m and m.startswith("[ERROR]") for m in msgs), msgs)
         self.assertTrue(any("bad_zlib.jar" in m and m.startswith("[ERROR]") for m in msgs), msgs)
 
+    def test_info_messages_do_not_increment_warnings_or_fail_strict(self) -> None:
+        lib_jar = self.tmp / "plain_lib.jar"
+        with zipfile.ZipFile(lib_jar, "w") as zf:
+            zf.writestr("com/example/Lib.class", b"\xca\xfe\xba\xbe")
+        errors, warnings, mod_count, msgs = audit_mods.audit_mods_dir(self.tmp)
+        self.assertEqual(errors, 0)
+        self.assertEqual(warnings, 0, msgs)
+        self.assertEqual(mod_count, 0)
+        self.assertTrue(any(m.startswith("[INFO]") for m in msgs), msgs)
+        self.assertEqual(audit_mods.main([str(self.tmp), "--strict", "--json"]), 0)
+
+    def test_runtime_breaks_conflicts_unknown_constraint_reported(self) -> None:
+        make_jar(
+            self.tmp / "weird.jar",
+            {
+                "schemaVersion": 1,
+                "id": "weird_mod",
+                "version": "1.0.0",
+                "breaks": {"minecraft": "not-a-valid-constraint"},
+                "conflicts": {"java": "also-invalid"},
+            },
+        )
+        errors, warnings, _, msgs = audit_mods.audit_mods_dir(
+            self.tmp, mc_version="1.21.1", java_version="21"
+        )
+        self.assertEqual(errors, 0, msgs)
+        self.assertEqual(warnings, 2, msgs)
+        self.assertTrue(any(m.startswith("[BREAKS_UNKNOWN]") for m in msgs), msgs)
+        self.assertTrue(any(m.startswith("[CONFLICTS_UNKNOWN]") for m in msgs), msgs)
+
+    def test_read_zip_member_limited_enforces_actual_bytes(self) -> None:
+        import io
+        from unittest import mock
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("fabric.mod.json", '{"schemaVersion":1,"id":"big","version":"1.0.0"}')
+        buf.seek(0)
+        with zipfile.ZipFile(buf, "r") as zf:
+            info = zf.getinfo("fabric.mod.json")
+            with mock.patch.object(info, "file_size", 1):
+                with mock.patch.object(zf, "open", return_value=io.BytesIO(b"x" * 101)):
+                    with self.assertRaises(ValueError):
+                        audit_mods._read_zip_member_limited(zf, info, 100, "fabric.mod.json")
+
 
 if __name__ == "__main__":
     unittest.main()

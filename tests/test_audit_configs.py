@@ -116,6 +116,38 @@ class TestAuditConfigs(unittest.TestCase):
         self.assertEqual(errs, [], f"Expected warning, got errors: {errs}")
         self.assertTrue(any("comment" in w.lower() for w in warns), warns)
 
+    def test_oversized_config_skipped_with_warning(self) -> None:
+        from unittest import mock
+
+        big = self.tmp / "big.json"
+        big.write_text('{"a": 1}', encoding="utf-8")
+        with mock.patch.object(audit_configs, "MAX_CONFIG_FILE_BYTES", 4):
+            errs, warns, _ = audit_configs.audit_file(big)
+        self.assertEqual(errs, [], errs)
+        self.assertTrue(any("size limit" in w for w in warns), warns)
+
+    def test_symlink_skipped_in_dir_and_file_audit(self) -> None:
+        import os
+
+        if not hasattr(os, "symlink"):
+            self.skipTest("symlinks unavailable on platform")
+        outside = self.tmp.parent / f"{self.tmp.name}_outside.json"
+        outside.write_text("{bad json", encoding="utf-8")
+        try:
+            link = self.tmp / "link.json"
+            try:
+                link.symlink_to(outside)
+            except OSError as exc:
+                self.skipTest(f"symlink creation not permitted: {exc}")
+            files = audit_configs.iter_config_files([self.tmp])
+            self.assertNotIn(link, files)
+            errs, warns, _ = audit_configs.audit_file(link)
+            self.assertEqual(errs, [])
+            self.assertTrue(any("symlink" in w for w in warns), warns)
+        finally:
+            if outside.exists():
+                outside.unlink()
+
 
 if __name__ == "__main__":
     unittest.main()

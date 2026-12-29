@@ -169,6 +169,27 @@ class TestCheckMrpack(unittest.TestCase):
         self.assertTrue(any("env.client" in e for e in errors), errors)
         self.assertTrue(any("env.server" in e for e in errors), errors)
 
+    def test_case_insensitive_duplicate_archive_member_warns(self) -> None:
+        pack = self.tmp / "ci_dup.mrpack"
+        with zipfile.ZipFile(pack, "w") as zf:
+            zf.writestr("modrinth.index.json", json.dumps(valid_index()))
+            zf.writestr("overrides/config/Mod.json", "{}")
+            zf.writestr("overrides/config/mod.json", "{}")
+        _, errors, warnings = check_mrpack.validate_archive(pack)
+        self.assertEqual(errors, [], errors)
+        self.assertTrue(any("case-insensitive" in w for w in warnings), warnings)
+
+    def test_spoofed_large_index_actual_bytes_rejected(self) -> None:
+        from unittest import mock
+
+        pack = self.tmp / "big_index.mrpack"
+        payload = json.dumps(valid_index())
+        with zipfile.ZipFile(pack, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("modrinth.index.json", payload)
+        with mock.patch.object(check_mrpack, "MAX_INDEX_BYTES", 10):
+            _, errors, _ = check_mrpack.validate_archive(pack)
+        self.assertTrue(any("exceeds" in e for e in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()

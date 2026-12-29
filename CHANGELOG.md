@@ -2,6 +2,21 @@
 
 All notable changes to `fabcrash` are documented in this file.
 
+## [1.3.3] - 2026-12-29
+
+### Fixed
+- `audit_mods.py` no longer counts `[INFO]` lines (library JARs without `fabric.mod.json` or 1–2 char class names) as warnings or fails `--strict` on them.
+- `audit_mods.py` now reports unrecognized `breaks`/`conflicts` constraints on runtime targets (`minecraft`, `java`, `fabricloader`) as `[BREAKS_UNKNOWN]` / `[CONFLICTS_UNKNOWN]` instead of silently skipping them.
+- `parse_log.py` now skips `com.mojang.` frames when picking the first mod frame in `"Uncaught exception in thread"` logs.
+- `parse_log.py` raised its bounded warning-block and uncaught-stack scan limits to 50 lines while keeping memory usage fixed.
+- `triage.py` now prints a runnable `omitted_note` command using the resolved `parse_log.py` path and `python` on Windows (`python3` elsewhere), and removes a dead `"mods"` warning-trimming branch.
+
+### Changed
+- `audit_mods.py` and `check_mrpack.py` now enforce actual decompressed byte limits during archive reads (not just ZIP header metadata), and `check_mrpack.py` warns on case-insensitive duplicate archive member names.
+- `audit_configs.py` now skips symlinks and files larger than 8 MiB with a warning before reading them into memory.
+- Updated `rules/AGENTS.md` to mention both `crashes.md` and `working.md`, and aligned the `[1.3.0]` changelog date to UTC (`2026-12-28`).
+- Added `reach.py`, `assets/icon.svg`, and `CHANGELOG.md` to manifest file-existence tests.
+
 ## [1.3.2] - 2026-12-29
 
 ### Fixed
@@ -22,7 +37,7 @@ All notable changes to `fabcrash` are documented in this file.
 ### Changed
 - Calling `/fabcrash` with no argument now shows the header line and asks what to check (`log`, `mods/`, `config/`, or `.mrpack`) without running any script.
 
-## [1.3.0] - 2026-12-29
+## [1.3.0] - 2026-12-28
 
 ### Added
 - Separate `working.md` ledger for verified working and compatible mod versions, alongside `crashes.md` for resolved crashes and config-fixed conflicts.
